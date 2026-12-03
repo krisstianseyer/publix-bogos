@@ -2,6 +2,8 @@
 import { onMounted, onBeforeUnmount, watch } from "vue";
 import TitleBar from "./components/TitleBar.vue";
 import SideNav from "./components/SideNav.vue";
+import PhoneHeader from "./components/PhoneHeader.vue";
+import PhoneNav from "./components/PhoneNav.vue";
 import SpecialsView from "./views/SpecialsView.vue";
 import MatchesView from "./views/MatchesView.vue";
 import WatchlistView from "./views/WatchlistView.vue";
@@ -16,6 +18,7 @@ import {
   init,
   saveSettings,
 } from "./store";
+import { isPhone } from "./lib/platform";
 import { applyAppearance } from "./theme";
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -59,10 +62,17 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="flex h-full flex-col overflow-hidden bg-[var(--shell)] text-[var(--text)]">
-    <TitleBar />
-    <div class="flex min-h-0 flex-1 gap-2 px-2 pb-2">
-      <SideNav />
-      <main class="card min-w-0 flex-1 overflow-y-auto rounded-2xl">
+    <PhoneHeader v-if="isPhone" />
+    <TitleBar v-else />
+    <div
+      class="flex min-h-0 flex-1"
+      :class="isPhone ? '' : 'gap-2 px-2 pb-2'"
+    >
+      <SideNav v-if="!isPhone" />
+      <main
+        class="min-w-0 flex-1 overflow-y-auto"
+        :class="isPhone ? '' : 'card rounded-2xl'"
+      >
         <div v-if="!booted" class="grid h-full place-items-center">
           <span class="muted text-sm">Loading…</span>
         </div>
@@ -74,6 +84,7 @@ onBeforeUnmount(() => {
         </template>
       </main>
     </div>
+    <PhoneNav v-if="isPhone" />
 
     <AboutModal v-if="aboutOpen" @close="aboutOpen = false" />
 
@@ -85,7 +96,8 @@ onBeforeUnmount(() => {
     >
       <button
         v-if="toast"
-        class="fixed bottom-5 right-5 z-50 max-w-sm rounded-xl border border-[var(--border)] bg-[var(--panel)] px-4 py-3 text-left text-sm"
+        class="fixed z-50 max-w-sm rounded-xl border border-[var(--border)] bg-[var(--panel)] px-4 py-3 text-left text-sm shadow-lg"
+        :class="isPhone ? 'bottom-24 left-3 right-3' : 'bottom-5 right-5'"
         @click="toast = ''"
       >
         {{ toast }}
@@ -93,4 +105,3 @@ onBeforeUnmount(() => {
     </transition>
   </div>
 </template>
-

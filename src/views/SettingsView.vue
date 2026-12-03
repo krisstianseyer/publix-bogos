@@ -13,9 +13,11 @@ import {
   Trash2,
 } from "@lucide/vue";
 import Toggle from "../components/Toggle.vue";
+import { isAndroid, isPhone } from "../lib/platform";
 import {
   adsInfo,
   aboutOpen,
+  askNotificationPermission,
   busy,
   loadAds,
   notify,
@@ -33,6 +35,14 @@ const storeNumber = ref(settings.value?.storeNumber ?? "");
 
 onMounted(loadAds);
 watch(() => snapshot.value?.lastChecked, loadAds);
+
+async function testNotificationNow() {
+  if (isAndroid && !(await askNotificationPermission())) {
+    notify("Allow notifications for Publix BOGOs in Android settings.");
+    return;
+  }
+  await testNotification();
+}
 
 watch(
   () => snapshot.value?.settings.storeNumber,
@@ -120,17 +130,19 @@ const intervals = [1, 3, 6, 12, 24];
 </script>
 
 <template>
-  <div class="max-w-3xl px-8 py-7">
+  <div class="max-w-3xl px-4 py-5 sm:px-8 sm:py-7">
     <p class="muted text-[11px] font-medium uppercase tracking-wider">
       Preferences
     </p>
-    <h1 class="mt-1 text-[28px] font-semibold leading-tight tracking-tight">
+    <h1
+      class="mt-1 text-[22px] font-semibold leading-tight tracking-tight sm:text-[28px]"
+    >
       Settings
     </h1>
 
     <div v-if="settings" class="mt-6 flex flex-col gap-6">
       <!-- General -->
-      <section class="card p-5">
+      <section class="card p-4 sm:p-5">
         <div class="flex items-center gap-2">
           <Store :size="17" :stroke-width="1.7" />
           <h2 class="text-[15px] font-semibold">Ad &amp; checks</h2>
@@ -170,7 +182,11 @@ const intervals = [1, 3, 6, 12, 24];
               </option>
             </select>
             <span class="muted text-[11px]"
-              >Checks run while the app is running, including in the tray.</span
+              >{{
+                isAndroid
+                  ? "Android also checks in the background on this interval."
+                  : "Checks run while the app is running, including in the tray."
+              }}</span
             >
           </label>
         </div>
@@ -185,7 +201,11 @@ const intervals = [1, 3, 6, 12, 24];
             />
           </label>
           <label class="flex items-center justify-between gap-4">
-            <span class="text-sm">Windows notifications for new matches</span>
+            <span class="text-sm">{{
+              isAndroid
+                ? "Notifications for new matches"
+                : "Windows notifications for new matches"
+            }}</span>
             <Toggle
               :model-value="settings.notificationsEnabled"
               label="Notifications"
@@ -195,12 +215,15 @@ const intervals = [1, 3, 6, 12, 24];
           <div class="flex justify-end">
             <button
               class="btn btn-outline h-8 px-2.5 text-[11px]"
-              @click="testNotification"
+              @click="testNotificationNow"
             >
               Send test notification
             </button>
           </div>
-          <label class="flex items-center justify-between gap-4">
+          <label
+            v-if="!isAndroid"
+            class="flex items-center justify-between gap-4"
+          >
             <span class="text-sm">Closing the window keeps checking in tray</span>
             <Toggle
               :model-value="settings.closeToTray"
@@ -229,7 +252,7 @@ const intervals = [1, 3, 6, 12, 24];
       </section>
 
       <!-- Appearance -->
-      <section class="card p-5">
+      <section class="card p-4 sm:p-5">
         <div class="flex items-center gap-2">
           <Palette :size="17" :stroke-width="1.7" />
           <h2 class="text-[15px] font-semibold">Appearance</h2>
@@ -370,7 +393,7 @@ const intervals = [1, 3, 6, 12, 24];
               100%
             </button>
           </div>
-          <p class="muted text-[11px]">
+          <p v-if="!isPhone" class="muted text-[11px]">
             Tip: hold Ctrl and scroll the mouse wheel anywhere in the app to
             zoom.
           </p>
@@ -378,7 +401,7 @@ const intervals = [1, 3, 6, 12, 24];
       </section>
 
       <!-- Weekly ad archive -->
-      <section class="card p-5">
+      <section class="card p-4 sm:p-5">
         <div class="flex items-center gap-2">
           <Archive :size="17" :stroke-width="1.7" />
           <h2 class="text-[15px] font-semibold">Weekly ad archive</h2>
@@ -500,7 +523,7 @@ const intervals = [1, 3, 6, 12, 24];
       </section>
 
       <!-- Data -->
-      <section class="card p-5">
+      <section class="card p-4 sm:p-5">
         <div class="flex items-center gap-2">
           <Database :size="17" :stroke-width="1.7" />
           <h2 class="text-[15px] font-semibold">Data &amp; app</h2>
@@ -541,15 +564,18 @@ const intervals = [1, 3, 6, 12, 24];
             @click="quit"
           >
             <Power :size="14" />
-            Quit app
+            {{ isAndroid ? "Close app" : "Quit app" }}
           </button>
         </div>
       </section>
 
       <p class="muted flex items-center gap-2 pb-2 text-xs">
         <Bell :size="13" />
-        Notifications appear as Windows toasts when a watched product shows up
-        in a new ad.
+        {{
+          isAndroid
+            ? "Notifications appear when a watched product shows up in a new ad, even while the app is closed."
+            : "Notifications appear as Windows toasts when a watched product shows up in a new ad."
+        }}
       </p>
     </div>
   </div>

@@ -1,6 +1,6 @@
 # Publix BOGOs
 
-Desktop app that pulls the current Publix weekly ad and tells you when the products you watch appear in it.
+Desktop and Android app that pulls the current Publix weekly ad and tells you when the products you watch appear in it.
 
 ## What it does
 
@@ -8,9 +8,9 @@ Desktop app that pulls the current Publix weekly ad and tells you when the produ
 - Lists every product in the ad, with buy-one-get-one offers sorted first and clearly labelled.
 - Lets you watch any product straight from its card; watches stay until you remove them, across ad weeks.
 - Matches the ad against your watchlist and shows the matches in-app.
-- Sends a Windows notification the first time a watched product appears in the ad.
+- Sends a notification the first time a watched product appears in the ad — a Windows toast on desktop, a system notification on Android.
 - Saves product images to the app cache, so each image is downloaded only once.
-- Keeps checking in the background (system tray) at the interval you choose.
+- Keeps checking in the background at the interval you choose: from the system tray on Windows, and through Android's WorkManager on the phone.
 
 ## Stack
 
@@ -18,6 +18,7 @@ Desktop app that pulls the current Publix weekly ad and tells you when the produ
 - Vue 3 + TypeScript + Vite
 - Tailwind CSS 4
 - Lucide icons
+- Kotlin + WorkManager for the Android background checks
 
 ## Development
 
@@ -42,6 +43,21 @@ npm run tauri build
 ```
 
 Windows artifacts land in `src-tauri/target/release/bundle/nsis/` and the portable executable in `src-tauri/target/release/publix-bogos.exe`.
+
+## Android
+
+The Android build uses the same Vue frontend and Rust backend through Tauri's mobile support, with a phone layout (bottom tab bar) and a WorkManager job that checks the ad while the app is closed.
+
+```sh
+npm run tauri android dev
+npm run tauri android build -- --apk
+```
+
+Environment: Android SDK with NDK 27 (`NDK_HOME`), JDK 17, and the `aarch64-linux-android`, `armv7-linux-androideabi`, `i686-linux-android` and `x86_64-linux-android` Rust targets.
+
+Release signing reads `src-tauri/gen/android/keystore.properties` (kept out of version control). Without it the release build is signed with the debug key.
+
+Background checks are scheduled the first time the app runs and rescheduled on every launch, so a changed interval applies after the next launch. Android may delay them while the phone is in Doze mode.
 
 ## How matching works
 

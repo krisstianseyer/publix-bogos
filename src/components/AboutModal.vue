@@ -32,9 +32,9 @@ defineEmits<{ close: [] }>();
       </div>
 
       <p class="mt-4 text-sm leading-relaxed">
-        A small desktop companion that pulls the current Publix weekly ad and
-        flags your watched products whenever they appear in it, buy one get one
-        or otherwise.
+        A small companion for Windows and Android that pulls the current Publix
+        weekly ad and flags your watched products whenever they appear in it,
+        buy one get one or otherwise.
       </p>
 
       <ul class="muted mt-3 flex flex-col gap-1.5 text-xs leading-relaxed">

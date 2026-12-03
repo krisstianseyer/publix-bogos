@@ -8,9 +8,9 @@ mod text;
 
 use std::time::Duration;
 
-use tauri::menu::{Menu, MenuItem};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager};
+#[cfg(desktop)]
+use tauri::{WindowEvent, menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
 use tauri_plugin_notification::NotificationExt;
 
 use model::{AdsInfo, Settings, Snapshot};
@@ -82,6 +82,7 @@ fn test_notification(app: AppHandle) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+#[cfg(desktop)]
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -151,6 +152,7 @@ async fn perform_refresh(app: &AppHandle, store: &AppStore, force: bool) -> Snap
     }
 }
 
+#[cfg(desktop)]
 fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     let show = MenuItem::with_id(app, "show", "Show Publix BOGOs", true, None::<&str>)?;
     let refresh_item = MenuItem::with_id(app, "refresh", "Refresh Now", true, None::<&str>)?;
@@ -194,6 +196,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
     Ok(())
 }
 
+#[cfg(desktop)]
 fn setup_close_handler(app: &tauri::App) {
     let Some(window) = app.get_webview_window("main") else {
         return;
@@ -260,8 +263,11 @@ pub fn run() {
             let cache = images::ImageCache::new(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             app.manage(cache);
-            setup_close_handler(app);
-            setup_tray(app)?;
+            #[cfg(desktop)]
+            {
+                setup_close_handler(app);
+                setup_tray(app)?;
+            }
             start_scheduler(app.handle().clone());
             Ok(())
         })

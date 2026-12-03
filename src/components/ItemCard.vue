@@ -54,12 +54,12 @@ async function toggleWatch() {
 
 <template>
   <article
-    class="card flex gap-4 p-4 transition-colors duration-100"
+    class="card flex gap-3 p-3 transition-colors duration-100 sm:gap-4 sm:p-4"
     :class="matched ? 'ring-1' : 'hover:border-[var(--muted)]'"
     :style="matched ? { '--tw-ring-color': 'var(--accent)' } : undefined"
   >
     <div
-      class="grid h-[92px] w-[92px] shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--shell)]"
+      class="grid h-[76px] w-[76px] shrink-0 sm:h-[92px] sm:w-[92px] place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--shell)]"
     >
       <img
         v-if="item.imageUrl && !imageFailed"
@@ -92,7 +92,7 @@ async function toggleWatch() {
         </span>
       </div>
 
-      <h3 class="mt-1.5 line-clamp-2 text-[15px] font-semibold leading-snug">
+      <h3 class="mt-1.5 line-clamp-2 text-[14px] font-semibold leading-snug sm:text-[15px]">
         {{ item.title }}
       </h3>
 
@@ -123,7 +123,7 @@ async function toggleWatch() {
 
         <div class="flex shrink-0 items-center gap-1">
           <button
-            class="grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-[var(--hover)] disabled:opacity-50"
+            class="grid h-10 w-10 shrink-0 place-items-center rounded-md transition-colors sm:h-7 sm:w-7 hover:bg-[var(--hover)] disabled:opacity-50"
             :class="watchedId ? '' : 'text-[var(--muted)] hover:text-[var(--text)]'"
             :style="
               watchedId
@@ -143,7 +143,7 @@ async function toggleWatch() {
             <BookmarkPlus v-else :size="14" />
           </button>
           <button
-            class="grid h-7 w-7 shrink-0 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]"
+            class="grid h-10 w-10 shrink-0 place-items-center rounded-md text-[var(--muted)] sm:h-7 sm:w-7 transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]"
             title="Open the Publix weekly ad"
             @click="openUrl('https://www.publix.com/savings/weekly-ad')"
           >

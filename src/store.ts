@@ -1,6 +1,11 @@
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import {
+  isPermissionGranted,
+  requestPermission,
+} from "@tauri-apps/plugin-notification";
+import { isAndroid } from "./lib/platform";
 import type { AdsInfo, Settings, Snapshot, Tab } from "./types";
 
 export const snapshot = ref<Snapshot | null>(null);
@@ -27,6 +32,17 @@ export async function init() {
     snapshot.value = event.payload;
   });
   booted.value = true;
+  if (isAndroid) void askNotificationPermission();
+}
+
+/** Android 13+ needs the runtime notification permission before alerts show. */
+export async function askNotificationPermission(): Promise<boolean> {
+  try {
+    if (await isPermissionGranted()) return true;
+    return (await requestPermission()) === "granted";
+  } catch {
+    return false;
+  }
 }
 
 export async function loadAds() {

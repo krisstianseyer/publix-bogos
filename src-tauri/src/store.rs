@@ -58,6 +58,12 @@ impl AppStore {
             Ok(text) => serde_json::from_str::<Persisted>(&text).unwrap_or_default(),
             Err(_) => Persisted::default(),
         };
+        // The Android background worker reads this file, so it must exist from
+        // the first launch instead of waiting for the first settings change.
+        #[cfg(mobile)]
+        if !path.exists() {
+            Self::write(&path, &persisted);
+        }
         // Watch tokens are derived data; refresh them in case the matcher changed.
         for watch in &mut persisted.watchlist {
             watch.tokens = matching::watch_tokens(&watch.name);

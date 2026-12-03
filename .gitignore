@@ -26,3 +26,10 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Signing material
+.signing/
+src-tauri/gen/android/keystore.properties
+
+# Local build shims
+.tooling/

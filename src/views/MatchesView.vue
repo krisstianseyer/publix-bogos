@@ -15,11 +15,13 @@ const matchTotal = computed(() => totalMatches(groups.value));
 </script>
 
 <template>
-  <div class="px-8 py-7">
+  <div class="px-4 py-5 sm:px-8 sm:py-7">
     <p class="muted text-[11px] font-medium uppercase tracking-wider">
       Watchlist alerts
     </p>
-    <h1 class="mt-1 text-[28px] font-semibold leading-tight tracking-tight">
+    <h1
+      class="mt-1 text-[22px] font-semibold leading-tight tracking-tight sm:text-[28px]"
+    >
       Watch matches
     </h1>
     <p class="muted mt-1 text-sm">
