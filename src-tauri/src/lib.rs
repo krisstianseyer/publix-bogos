@@ -20,7 +20,7 @@ fn get_snapshot(state: tauri::State<'_, AppStore>) -> Snapshot {
 
 #[tauri::command]
 async fn refresh(app: AppHandle, state: tauri::State<'_, AppStore>) -> Result<Snapshot, String> {
-    Ok(perform_refresh(&app, &state).await)
+    Ok(perform_refresh(&app, &state, true).await)
 }
 
 #[tauri::command]
@@ -46,7 +46,7 @@ async fn save_settings(
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
             let state = handle.state::<AppStore>();
-            perform_refresh(&handle, &state).await;
+            perform_refresh(&handle, &state, true).await;
         });
     }
     let snapshot = state.snapshot();
@@ -107,11 +107,16 @@ fn send_refresh_emitted(app: &AppHandle, snapshot: &Snapshot) {
     let _ = app.emit("state-updated", snapshot.clone());
 }
 
-async fn perform_refresh(app: &AppHandle, store: &AppStore) -> Snapshot {
+async fn perform_refresh(app: &AppHandle, store: &AppStore, force: bool) -> Snapshot {
     if !store.begin_refresh() {
         return store.snapshot();
     }
     let settings = store.settings();
+    // Automatic checks reuse the saved ad until its week ends; manual refreshes always pull.
+    if !force && store.ad_is_current(&settings.store_number) {
+        store.end_refresh();
+        return store.snapshot();
+    }
     let result = api::fetch_weekly_ad(&settings.store_number).await;
     store.end_refresh();
 
@@ -155,7 +160,7 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 let handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppStore>();
-                    perform_refresh(&handle, &state).await;
+                    perform_refresh(&handle, &state, true).await;
                 });
             }
             "quit" => app.exit(0),
@@ -200,7 +205,7 @@ fn start_scheduler(app: AppHandle) {
         {
             let state = app.state::<AppStore>();
             if state.settings().auto_check {
-                perform_refresh(&app, &state).await;
+                perform_refresh(&app, &state, false).await;
             }
         }
 
@@ -216,7 +221,7 @@ fn start_scheduler(app: AppHandle) {
                 .map(|hours| hours >= settings.check_interval_hours as f64)
                 .unwrap_or(true);
             if due {
-                perform_refresh(&app, &state).await;
+                perform_refresh(&app, &state, false).await;
             }
         }
     });

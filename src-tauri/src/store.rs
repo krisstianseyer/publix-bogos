@@ -83,6 +83,17 @@ impl AppStore {
         self.inner.lock().unwrap().settings.clone()
     }
 
+    /// The cached ad is reused until its end date passes or the store changes.
+    pub fn ad_is_current(&self, store_number: &str) -> bool {
+        let guard = self.inner.lock().unwrap();
+        ad_still_current(
+            guard.ad.as_ref(),
+            !guard.items.is_empty(),
+            store_number,
+            Utc::now(),
+        )
+    }
+
     pub fn hours_since_check(&self) -> Option<f64> {
         let guard = self.inner.lock().unwrap();
         let stored = guard.last_checked.as_ref()?;
@@ -233,6 +244,22 @@ impl AppStore {
     }
 }
 
+/// A cached ad stays authoritative until its end date passes.
+fn ad_still_current(
+    ad: Option<&AdInfo>,
+    has_items: bool,
+    store: &str,
+    now: DateTime<Utc>,
+) -> bool {
+    let Some(ad) = ad else { return false };
+    if !has_items || ad.store_number != store {
+        return false;
+    }
+    DateTime::parse_from_rfc3339(&ad.end_date)
+        .map(|end| end.with_timezone(&Utc) > now)
+        .unwrap_or(false)
+}
+
 fn truncate(text: &str, max: usize) -> String {
     if text.chars().count() <= max {
         text.to_string()
@@ -306,5 +333,48 @@ mod tests {
     #[test]
     fn ad_is_none_without_items() {
         assert!(build_ad(&[], "1009").is_none());
+    }
+
+    fn ad_until(end: &str) -> AdInfo {
+        AdInfo {
+            end_date: end.to_string(),
+            store_number: "1009".into(),
+            ..Default::default()
+        }
+    }
+
+    fn at(value: &str) -> DateTime<Utc> {
+        DateTime::parse_from_rfc3339(value).unwrap().with_timezone(&Utc)
+    }
+
+    #[test]
+    fn cached_ad_is_reused_until_it_ends() {
+        let ad = ad_until("2026-12-09T23:59:59Z");
+        assert!(ad_still_current(
+            Some(&ad),
+            true,
+            "1009",
+            at("2026-12-05T12:00:00Z")
+        ));
+    }
+
+    #[test]
+    fn cached_ad_is_not_reused_after_it_ends() {
+        let ad = ad_until("2026-12-09T23:59:59Z");
+        assert!(!ad_still_current(
+            Some(&ad),
+            true,
+            "1009",
+            at("2026-12-10T00:00:00Z")
+        ));
+    }
+
+    #[test]
+    fn cached_ad_is_not_reused_for_another_store_or_no_items() {
+        let ad = ad_until("2026-12-09T23:59:59Z");
+        let now = at("2026-12-05T12:00:00Z");
+        assert!(!ad_still_current(Some(&ad), true, "1234", now));
+        assert!(!ad_still_current(Some(&ad), false, "1009", now));
+        assert!(!ad_still_current(None, true, "1009", now));
     }
 }
