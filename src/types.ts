@@ -75,6 +75,7 @@ export interface AdsInfo {
 
 export interface Snapshot {
   version: string;
+  imageBase: string;
   settings: Settings;
   watchlist: WatchItem[];
   items: BogoItem[];

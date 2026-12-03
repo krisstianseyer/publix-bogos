@@ -1,5 +1,6 @@
 mod api;
 mod archive;
+mod images;
 mod matching;
 mod model;
 mod store;
@@ -241,12 +242,23 @@ fn start_scheduler(app: AppHandle) {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .register_asynchronous_uri_scheme_protocol("publiximg", |ctx, request, responder| {
+            let app = ctx.app_handle().clone();
+            tauri::async_runtime::spawn(async move {
+                let cache = app.state::<images::ImageCache>();
+                let response = images::serve(&cache, &request).await;
+                responder.respond(response);
+            });
+        })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
             let store = AppStore::load(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             app.manage(store);
+            let cache = images::ImageCache::new(app.handle())
+                .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
+            app.manage(cache);
             setup_close_handler(app);
             setup_tray(app)?;
             start_scheduler(app.handle().clone());

@@ -9,6 +9,7 @@ Desktop app that pulls the current Publix weekly ad and tells you when the produ
 - Lets you watch any product straight from its card; watches stay until you remove them, across ad weeks.
 - Matches the ad against your watchlist and shows the matches in-app.
 - Sends a Windows notification the first time a watched product appears in the ad.
+- Saves product images to the app cache, so each image is downloaded only once.
 - Keeps checking in the background (system tray) at the interval you choose.
 
 ## Stack

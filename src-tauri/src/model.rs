@@ -143,6 +143,8 @@ pub struct ItemView {
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
     pub version: String,
+    /// Base URL the frontend uses to reach the local image cache.
+    pub image_base: String,
     pub settings: Settings,
     pub watchlist: Vec<WatchItem>,
     pub items: Vec<ItemView>,

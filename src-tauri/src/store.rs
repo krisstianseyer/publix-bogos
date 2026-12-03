@@ -312,6 +312,7 @@ impl AppStore {
 
         Snapshot {
             version: env!("CARGO_PKG_VERSION").to_string(),
+            image_base: crate::images::base_url().to_string(),
             settings,
             watchlist: guard.state.watchlist.clone(),
             items,

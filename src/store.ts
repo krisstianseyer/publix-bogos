@@ -33,6 +33,13 @@ export async function loadAds() {
   adsInfo.value = await invoke<AdsInfo>("get_ads_info");
 }
 
+/** Product images go through the backend, which keeps a copy on disk. */
+export function imageSrc(url: string): string {
+  const base = snapshot.value?.imageBase;
+  if (!base || !url) return url;
+  return `${base}/?u=${encodeURIComponent(url)}`;
+}
+
 export async function purgeAds() {
   const before = adsInfo.value?.count ?? 0;
   try {

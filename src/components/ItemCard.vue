@@ -8,12 +8,22 @@ import {
   Sparkles,
 } from "@lucide/vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { addWatch, removeWatch, snapshot } from "../store";
+import { addWatch, imageSrc, removeWatch, snapshot } from "../store";
 import type { BogoItem } from "../types";
 
 const props = defineProps<{ item: BogoItem }>();
 const imageFailed = ref(false);
+const imageFromNetwork = ref(false);
 const pending = ref(false);
+const imageSource = computed(() => {
+  if (imageFromNetwork.value) return props.item.imageUrl;
+  return imageSrc(props.item.imageUrl);
+});
+// If the local copy cannot be produced, fall back to the remote image once.
+function onImageError() {
+  if (!imageFromNetwork.value) imageFromNetwork.value = true;
+  else imageFailed.value = true;
+}
 const matched = computed(() => props.item.matchedWatchIds.length > 0);
 const watchedId = computed(() => {
   const title = props.item.title.trim().toLowerCase();
@@ -53,11 +63,11 @@ async function toggleWatch() {
     >
       <img
         v-if="item.imageUrl && !imageFailed"
-        :src="item.imageUrl"
+        :src="imageSource"
         :alt="item.title"
         class="h-full w-full object-contain p-1.5"
         loading="lazy"
-        @error="imageFailed = true"
+        @error="onImageError"
       />
       <ShoppingBag v-else :size="26" class="muted" :stroke-width="1.4" />
     </div>
