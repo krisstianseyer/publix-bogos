@@ -1,12 +1,19 @@
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   isPermissionGranted,
   requestPermission,
 } from "@tauri-apps/plugin-notification";
 import { isAndroid } from "./lib/platform";
-import type { AdsInfo, Settings, Snapshot, Tab } from "./types";
+import type {
+  AdsInfo,
+  Settings,
+  Snapshot,
+  StoreResult,
+  Tab,
+} from "./types";
 
 export const snapshot = ref<Snapshot | null>(null);
 export const adsInfo = ref<AdsInfo | null>(null);
@@ -33,6 +40,7 @@ export async function init() {
   });
   booted.value = true;
   if (isAndroid) void askNotificationPermission();
+  watchFocus();
 }
 
 /** Android 13+ needs the runtime notification permission before alerts show. */
@@ -43,6 +51,35 @@ export async function askNotificationPermission(): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+let lastReload = 0;
+
+/**
+ * The phone and the desktop share a database, so re-read it whenever this
+ * window comes back to the foreground.
+ */
+async function reloadFromDatabase() {
+  if (!booted.value || Date.now() - lastReload < 4000) return;
+  lastReload = Date.now();
+  try {
+    snapshot.value = await invoke<Snapshot>("reload_state");
+  } catch {
+    // Offline or the database is unreachable; keep showing what we have.
+  }
+}
+
+function watchFocus() {
+  window.addEventListener("focus", () => void reloadFromDatabase());
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) void reloadFromDatabase();
+  });
+  // The native window event also fires when the desktop app returns to front.
+  getCurrentWindow()
+    .onFocusChanged(({ payload }) => {
+      if (payload) void reloadFromDatabase();
+    })
+    .catch(() => undefined);
 }
 
 export async function loadAds() {
@@ -94,6 +131,40 @@ export async function addWatch(name: string) {
 
 export async function removeWatch(id: string) {
   snapshot.value = await invoke<Snapshot>("remove_watch", { id });
+}
+
+export async function connectDatabase(url: string, token: string) {
+  snapshot.value = await invoke<Snapshot>("connect_database", { url, token });
+  notify(
+    snapshot.value?.db.mode === "turso"
+      ? "Connected. Both devices now share this database."
+      : "Using the local database.",
+  );
+}
+
+export async function disconnectDatabase() {
+  snapshot.value = await invoke<Snapshot>("disconnect_database");
+  notify("Back to the local database on this device.");
+}
+
+export async function testDatabase(url: string, token: string) {
+  await invoke("test_database", { url, token });
+}
+
+export async function searchStores(query: string): Promise<StoreResult[]> {
+  return invoke<StoreResult[]>("search_stores", { query });
+}
+
+export async function nearbyStores(
+  latitude: number,
+  longitude: number,
+): Promise<StoreResult[]> {
+  return invoke<StoreResult[]>("nearby_stores", { latitude, longitude });
+}
+
+/** Desktop has no GPS, so the backend guesses from the public IP. */
+export async function approximateStores(): Promise<StoreResult[]> {
+  return invoke<StoreResult[]>("approx_location");
 }
 
 let settingsTimer: ReturnType<typeof setTimeout> | undefined;

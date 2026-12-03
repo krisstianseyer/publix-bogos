@@ -16,6 +16,8 @@ export interface Settings {
   purgeMode: PurgeMode;
   purgeKeepAds: number;
   purgeAfterDays: number;
+  autoUpdate: boolean;
+  updateIntervalHours: number;
 }
 
 export interface BogoItem {
@@ -85,4 +87,30 @@ export interface Snapshot {
   error: string | null;
   refreshing: boolean;
   matches: number;
+  db: DbInfo;
+}
+
+export interface DbInfo {
+  mode: "local" | "turso";
+  url: string;
+  connected: boolean;
+  error: string | null;
+}
+
+export interface StoreResult {
+  storeNumber: string;
+  name: string;
+  street: string;
+  city: string;
+  state: string;
+  zip: string;
+  distance: number | null;
+}
+
+export interface UpdateInfo {
+  current: string;
+  latest: string;
+  available: boolean;
+  url: string;
+  notes: string;
 }

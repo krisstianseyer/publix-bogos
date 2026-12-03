@@ -9,23 +9,20 @@ use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
 use crate::archive::{self, AdRecord};
+use crate::db::DbInfo;
 use crate::matching;
 use crate::model::{AdInfo, AdsInfo, BogoItem, ItemView, Settings, Snapshot, WatchItem};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct Persisted {
+    /// Mirrors the database for the Android background worker and older builds.
     #[serde(default)]
     settings: Settings,
     #[serde(default)]
     watchlist: Vec<WatchItem>,
     #[serde(default)]
     notified: BTreeSet<String>,
-    /// Older versions kept the current ad here; it now lives in ads.json.
-    #[serde(default)]
-    items: Vec<BogoItem>,
-    #[serde(default)]
-    ad: Option<AdInfo>,
     #[serde(default)]
     last_checked: Option<String>,
     #[serde(default)]
@@ -37,6 +34,8 @@ struct Inner {
     ads: Vec<AdRecord>,
 }
 
+/// Local, per-device data: the ad archive, notification bookkeeping and a
+/// mirror of the database rows for the Android background worker.
 pub struct AppStore {
     inner: Mutex<Inner>,
     path: PathBuf,
@@ -54,20 +53,10 @@ impl AppStore {
         let path = dir.join("state.json");
         let ads_path = dir.join("ads.json");
 
-        let mut persisted = match fs::read_to_string(&path) {
+        let persisted = match fs::read_to_string(&path) {
             Ok(text) => serde_json::from_str::<Persisted>(&text).unwrap_or_default(),
             Err(_) => Persisted::default(),
         };
-        // The Android background worker reads this file, so it must exist from
-        // the first launch instead of waiting for the first settings change.
-        #[cfg(mobile)]
-        if !path.exists() {
-            Self::write(&path, &persisted);
-        }
-        // Watch tokens are derived data; refresh them in case the matcher changed.
-        for watch in &mut persisted.watchlist {
-            watch.tokens = matching::watch_tokens(&watch.name);
-        }
 
         let mut ads = archive::load(&ads_path);
         // Ads cached by older versions still hold raw HTML entities in their text.
@@ -76,26 +65,8 @@ impl AppStore {
                 crate::text::clean_item(item);
             }
         }
-        // Move an ad written by an older version out of state.json.
-        let mut legacy_items = std::mem::take(&mut persisted.items);
-        for item in &mut legacy_items {
-            crate::text::clean_item(item);
-        }
-        if let Some(ad) = persisted.ad.take() {
-            if !legacy_items.is_empty() {
-                archive::upsert(
-                    &mut ads,
-                    AdRecord {
-                        ad,
-                        items: legacy_items,
-                    },
-                );
-                archive::save(&ads_path, &ads);
-            }
-            Self::write(&path, &persisted);
-        }
 
-        Ok(Self {
+        let store = Self {
             inner: Mutex::new(Inner {
                 state: persisted,
                 ads,
@@ -103,7 +74,11 @@ impl AppStore {
             path,
             ads_path,
             refreshing: AtomicBool::new(false),
-        })
+        };
+        let guard = store.inner.lock().unwrap();
+        store.persist_state(&guard);
+        drop(guard);
+        Ok(store)
     }
 
     fn write(path: &Path, persisted: &Persisted) {
@@ -128,8 +103,12 @@ impl AppStore {
         self.refreshing.store(false, Ordering::SeqCst);
     }
 
-    pub fn settings(&self) -> Settings {
-        self.inner.lock().unwrap().state.settings.clone()
+    /// Keep the JSON mirror in step with the database rows.
+    pub fn save_mirror(&self, settings: &Settings, watchlist: &[WatchItem]) {
+        let mut guard = self.inner.lock().unwrap();
+        guard.state.settings = settings.clone();
+        guard.state.watchlist = watchlist.to_vec();
+        self.persist_state(&guard);
     }
 
     /// The cached ad is reused until its end date passes or the store changes.
@@ -153,70 +132,14 @@ impl AppStore {
         Some((Utc::now() - when.with_timezone(&Utc)).num_minutes() as f64 / 60.0)
     }
 
-    pub fn save_settings(&self, settings: Settings) -> Result<bool, String> {
-        let store = settings.store_number.trim().to_string();
-        if store.is_empty() || store.len() > 5 || !store.chars().all(|c| c.is_ascii_digit()) {
-            return Err("Enter a valid Publix store number (2-5 digits).".into());
-        }
-        if settings.font_size < 10 || settings.font_size > 24 {
-            return Err("Font size must be between 10 and 24.".into());
-        }
-        let mut next = settings;
-        next.store_number = store;
-        next.check_interval_hours = next.check_interval_hours.clamp(1, 24);
-        next.zoom = next.zoom.clamp(0.7, 1.6);
-        next.purge_keep_ads = next.purge_keep_ads.clamp(1, 104);
-        next.purge_after_days = next.purge_after_days.clamp(7, 3650);
-        if !matches!(next.purge_mode.as_str(), "never" | "count" | "days") {
-            next.purge_mode = "never".into();
-        }
-
+    pub fn apply_refresh(
+        &self,
+        items: Vec<BogoItem>,
+        ad: Option<AdInfo>,
+        settings: &Settings,
+        watchlist: &[WatchItem],
+    ) -> Vec<(String, String)> {
         let mut guard = self.inner.lock().unwrap();
-        let changed = guard.state.settings.store_number != next.store_number;
-        guard.state.settings = next;
-        self.persist_state(&guard);
-        Ok(changed)
-    }
-
-    pub fn add_watch(&self, name: &str) -> Result<(), String> {
-        let name = name.trim();
-        let tokens = matching::watch_tokens(name);
-        if tokens.is_empty() {
-            return Err("Enter a product name with at least two letters.".into());
-        }
-        let mut guard = self.inner.lock().unwrap();
-        if guard
-            .state
-            .watchlist
-            .iter()
-            .any(|w| w.name.eq_ignore_ascii_case(name))
-        {
-            return Err("That product is already on your watchlist.".into());
-        }
-        let id = format!(
-            "w-{}-{}",
-            Utc::now().timestamp_millis(),
-            guard.state.watchlist.len()
-        );
-        guard.state.watchlist.push(WatchItem {
-            id,
-            name: name.to_string(),
-            tokens,
-            created_at: Utc::now().to_rfc3339(),
-        });
-        self.persist_state(&guard);
-        Ok(())
-    }
-
-    pub fn remove_watch(&self, id: &str) {
-        let mut guard = self.inner.lock().unwrap();
-        guard.state.watchlist.retain(|w| w.id != id);
-        self.persist_state(&guard);
-    }
-
-    pub fn apply_refresh(&self, items: Vec<BogoItem>, ad: Option<AdInfo>) -> Vec<(String, String)> {
-        let mut guard = self.inner.lock().unwrap();
-        let settings = guard.state.settings.clone();
         let previous_end = archive::current(&guard.ads, &settings.store_number)
             .map(|record| record.ad.end_date.clone());
         let week_changed = match (&previous_end, &ad) {
@@ -227,10 +150,9 @@ impl AppStore {
             guard.state.notified.clear();
         }
 
-        let watchlist = guard.state.watchlist.clone();
         let mut notes: Vec<(String, String)> = Vec::new();
         for item in &items {
-            for watch in &watchlist {
+            for watch in watchlist {
                 if matching::matches_item(&watch.tokens, &item.title, &item.brand) {
                     let key = format!("{}|{}", watch.id, item.id);
                     if guard.state.notified.insert(key) {
@@ -269,19 +191,14 @@ impl AppStore {
     }
 
     /// Saved ads, newest ad week first, with the current ad flagged.
-    pub fn ads_info(&self) -> AdsInfo {
+    pub fn ads_info(&self, store_number: &str) -> AdsInfo {
         let guard = self.inner.lock().unwrap();
-        archive::info(
-            &self.ads_path,
-            &guard.ads,
-            &guard.state.settings.store_number,
-        )
+        archive::info(&self.ads_path, &guard.ads, store_number)
     }
 
     /// Apply the saved retention rule right now.
-    pub fn purge_ads(&self) -> AdsInfo {
+    pub fn purge_ads(&self, settings: &Settings) -> AdsInfo {
         let mut guard = self.inner.lock().unwrap();
-        let settings = guard.state.settings.clone();
         let removed = archive::purge(
             &mut guard.ads,
             &settings.purge_mode,
@@ -295,9 +212,13 @@ impl AppStore {
         archive::info(&self.ads_path, &guard.ads, &settings.store_number)
     }
 
-    pub fn snapshot(&self) -> Snapshot {
+    pub fn snapshot(
+        &self,
+        settings: &Settings,
+        watchlist: &[WatchItem],
+        db: DbInfo,
+    ) -> Snapshot {
         let guard = self.inner.lock().unwrap();
-        let settings = guard.state.settings.clone();
         let current = archive::current(&guard.ads, &settings.store_number);
         let saved: &[BogoItem] = current
             .map(|record| record.items.as_slice())
@@ -308,7 +229,7 @@ impl AppStore {
             .map(|item| {
                 let mut ids = Vec::new();
                 let mut names = Vec::new();
-                for watch in &guard.state.watchlist {
+                for watch in watchlist {
                     if matching::matches_item(&watch.tokens, &item.title, &item.brand) {
                         ids.push(watch.id.clone());
                         names.push(watch.name.clone());
@@ -328,8 +249,8 @@ impl AppStore {
         Snapshot {
             version: env!("CARGO_PKG_VERSION").to_string(),
             image_base: crate::images::base_url().to_string(),
-            settings,
-            watchlist: guard.state.watchlist.clone(),
+            settings: settings.clone(),
+            watchlist: watchlist.to_vec(),
             items,
             ad: current.map(|record| record.ad.clone()),
             last_checked: guard.state.last_checked.clone(),
@@ -342,6 +263,7 @@ impl AppStore {
             error: guard.state.error.clone(),
             refreshing: self.refreshing.load(Ordering::SeqCst),
             matches,
+            db,
         }
     }
 }

@@ -30,8 +30,12 @@ class MainActivity : TauriActivity() {
   override fun onWebViewCreate(webView: WebView) {
     super.onWebViewCreate(webView)
     this.webView = webView
-    webView.post { applyInsets() }
-    webView.postDelayed({ applyInsets() }, 600)
+    // The page can take a moment to load, which replaces the document these
+    // variables live on, so keep re-applying them for the first few seconds.
+    applyInsets()
+    for (delay in longArrayOf(200, 800, 2000, 4000)) {
+      webView.postDelayed({ applyInsets() }, delay)
+    }
   }
 
   /**

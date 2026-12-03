@@ -1,10 +1,14 @@
 mod api;
 mod archive;
+mod db;
 mod images;
+mod location;
 mod matching;
 mod model;
+mod stores;
 mod store;
 mod text;
+mod updates;
 
 use std::time::Duration;
 
@@ -13,58 +17,203 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri::{WindowEvent, menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
 use tauri_plugin_notification::NotificationExt;
 
-use model::{AdsInfo, Settings, Snapshot};
+use db::{DbConfig, DbHandle, DbInfo};
+use model::{AdsInfo, Settings, Snapshot, StoreResult, UpdateInfo};
 use store::AppStore;
 
-#[tauri::command]
-fn get_snapshot(state: tauri::State<'_, AppStore>) -> Snapshot {
-    state.snapshot()
+async fn snapshot(store: &AppStore, db: &DbHandle) -> Snapshot {
+    let info = db.info().await;
+    store.snapshot(&db.settings(), &db.watchlist(), info)
+}
+
+async fn emit_snapshot(app: &AppHandle, store: &AppStore, db: &DbHandle) -> Snapshot {
+    let snapshot = snapshot(store, db).await;
+    let _ = app.emit("state-updated", snapshot.clone());
+    snapshot
 }
 
 #[tauri::command]
-fn get_ads_info(state: tauri::State<'_, AppStore>) -> AdsInfo {
-    state.ads_info()
+async fn get_snapshot(
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+) -> Result<Snapshot, String> {
+    Ok(snapshot(&state, &db).await)
 }
 
 #[tauri::command]
-fn purge_ads(state: tauri::State<'_, AppStore>) -> AdsInfo {
-    state.purge_ads()
+fn get_ads_info(state: tauri::State<'_, AppStore>, db: tauri::State<'_, DbHandle>) -> AdsInfo {
+    state.ads_info(&db.settings().store_number)
 }
 
 #[tauri::command]
-async fn refresh(app: AppHandle, state: tauri::State<'_, AppStore>) -> Result<Snapshot, String> {
-    Ok(perform_refresh(&app, &state, true).await)
+fn purge_ads(state: tauri::State<'_, AppStore>, db: tauri::State<'_, DbHandle>) -> AdsInfo {
+    state.purge_ads(&db.settings())
 }
 
 #[tauri::command]
-fn add_watch(state: tauri::State<'_, AppStore>, name: String) -> Result<Snapshot, String> {
-    state.add_watch(&name)?;
-    Ok(state.snapshot())
+async fn refresh(
+    app: AppHandle,
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+) -> Result<Snapshot, String> {
+    // A manual refresh is also a good moment to pick up edits from the other device.
+    db.refresh_from_db().await?;
+    state.save_mirror(&db.settings(), &db.watchlist());
+    Ok(perform_refresh(&app, &state, &db, true).await)
+}
+
+/// Re-read the database after the window regains focus, so a change made on the
+/// other device shows up without a restart.
+#[tauri::command]
+async fn reload_state(
+    app: AppHandle,
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+) -> Result<Snapshot, String> {
+    db.refresh_from_db().await?;
+    state.save_mirror(&db.settings(), &db.watchlist());
+    Ok(emit_snapshot(&app, &state, &db).await)
 }
 
 #[tauri::command]
-fn remove_watch(state: tauri::State<'_, AppStore>, id: String) -> Snapshot {
-    state.remove_watch(&id);
-    state.snapshot()
+async fn add_watch(
+    app: AppHandle,
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+    name: String,
+) -> Result<Snapshot, String> {
+    let name = name.trim().to_string();
+    let tokens = matching::watch_tokens(&name);
+    if tokens.is_empty() {
+        return Err("Enter a product name with at least two letters.".into());
+    }
+    if db
+        .watchlist()
+        .iter()
+        .any(|w| w.name.eq_ignore_ascii_case(&name))
+    {
+        return Err("That product is already on your watchlist.".into());
+    }
+    let id = format!("w-{}-{}", chrono::Utc::now().timestamp_millis(), db.watchlist().len());
+    db.add_watch(model::WatchItem {
+        id,
+        name,
+        tokens,
+        created_at: chrono::Utc::now().to_rfc3339(),
+    })
+    .await?;
+    state.save_mirror(&db.settings(), &db.watchlist());
+    Ok(emit_snapshot(&app, &state, &db).await)
+}
+
+#[tauri::command]
+async fn remove_watch(
+    app: AppHandle,
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+    id: String,
+) -> Result<Snapshot, String> {
+    db.remove_watch(&id).await?;
+    state.save_mirror(&db.settings(), &db.watchlist());
+    Ok(emit_snapshot(&app, &state, &db).await)
 }
 
 #[tauri::command]
 async fn save_settings(
     app: AppHandle,
     state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
     settings: Settings,
 ) -> Result<Snapshot, String> {
-    let store_changed = state.save_settings(settings)?;
-    if store_changed {
+    let next = validate_settings(settings)?;
+    let previous_store = db.settings().store_number;
+    db.save_settings(next.clone()).await?;
+    state.save_mirror(&db.settings(), &db.watchlist());
+    if previous_store != next.store_number {
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
             let state = handle.state::<AppStore>();
-            perform_refresh(&handle, &state, true).await;
+            let db = handle.state::<DbHandle>();
+            perform_refresh(&handle, &state, &db, true).await;
         });
     }
-    let snapshot = state.snapshot();
-    let _ = app.emit("state-updated", snapshot.clone());
-    Ok(snapshot)
+    Ok(emit_snapshot(&app, &state, &db).await)
+}
+
+fn validate_settings(settings: Settings) -> Result<Settings, String> {
+    let store = settings.store_number.trim().to_string();
+    if store.is_empty() || store.len() > 5 || !store.chars().all(|c| c.is_ascii_digit()) {
+        return Err("Enter a valid Publix store number (2-5 digits).".into());
+    }
+    if settings.font_size < 10 || settings.font_size > 24 {
+        return Err("Font size must be between 10 and 24.".into());
+    }
+    let mut next = settings;
+    next.store_number = store;
+    next.check_interval_hours = next.check_interval_hours.clamp(1, 24);
+    next.zoom = next.zoom.clamp(0.7, 1.6);
+    next.purge_keep_ads = next.purge_keep_ads.clamp(1, 104);
+    next.purge_after_days = next.purge_after_days.clamp(7, 3650);
+    next.update_interval_hours = next.update_interval_hours.clamp(1, 168);
+    if !matches!(next.purge_mode.as_str(), "never" | "count" | "days") {
+        next.purge_mode = "never".into();
+    }
+    Ok(next)
+}
+
+#[tauri::command]
+async fn get_db_info(db: tauri::State<'_, DbHandle>) -> Result<DbInfo, String> {
+    Ok(db.info().await)
+}
+
+#[tauri::command]
+async fn test_database(url: String, token: String) -> Result<(), String> {
+    DbHandle::test_remote(&url, &token).await
+}
+
+#[tauri::command]
+async fn connect_database(
+    app: AppHandle,
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+    url: String,
+    token: String,
+) -> Result<Snapshot, String> {
+    db.use_database(DbConfig { url, token }).await?;
+    state.save_mirror(&db.settings(), &db.watchlist());
+    Ok(emit_snapshot(&app, &state, &db).await)
+}
+
+#[tauri::command]
+async fn disconnect_database(
+    app: AppHandle,
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+) -> Result<Snapshot, String> {
+    db.use_database(DbConfig::default()).await?;
+    state.save_mirror(&db.settings(), &db.watchlist());
+    Ok(emit_snapshot(&app, &state, &db).await)
+}
+
+#[tauri::command]
+async fn search_stores(query: String) -> Result<Vec<StoreResult>, String> {
+    stores::search(&query).await
+}
+
+#[tauri::command]
+async fn approx_location() -> Result<Vec<StoreResult>, String> {
+    let (latitude, longitude) = location::approx().await?;
+    stores::nearby(latitude, longitude).await
+}
+
+#[tauri::command]
+async fn nearby_stores(latitude: f64, longitude: f64) -> Result<Vec<StoreResult>, String> {
+    stores::nearby(latitude, longitude).await
+}
+
+#[tauri::command]
+async fn check_update() -> Result<UpdateInfo, String> {
+    updates::latest().await
 }
 
 #[tauri::command]
@@ -97,12 +246,7 @@ fn send_notifications(app: &AppHandle, settings: &Settings, notes: Vec<(String, 
     }
     let total = notes.len();
     for (title, body) in notes.into_iter().take(3) {
-        let _ = app
-            .notification()
-            .builder()
-            .title(title)
-            .body(body)
-            .show();
+        let _ = app.notification().builder().title(title).body(body).show();
     }
     if total > 3 {
         let _ = app
@@ -117,19 +261,21 @@ fn send_notifications(app: &AppHandle, settings: &Settings, notes: Vec<(String, 
     }
 }
 
-fn send_refresh_emitted(app: &AppHandle, snapshot: &Snapshot) {
-    let _ = app.emit("state-updated", snapshot.clone());
-}
-
-async fn perform_refresh(app: &AppHandle, store: &AppStore, force: bool) -> Snapshot {
+async fn perform_refresh(
+    app: &AppHandle,
+    store: &AppStore,
+    db: &DbHandle,
+    force: bool,
+) -> Snapshot {
     if !store.begin_refresh() {
-        return store.snapshot();
+        return snapshot(store, db).await;
     }
-    let settings = store.settings();
+    let settings = db.settings();
+    let watchlist = db.watchlist();
     // Automatic checks reuse the saved ad until its week ends; manual refreshes always pull.
     if !force && store.ad_is_current(&settings.store_number) {
         store.end_refresh();
-        return store.snapshot();
+        return snapshot(store, db).await;
     }
     let result = api::fetch_weekly_ad(&settings.store_number).await;
     store.end_refresh();
@@ -137,17 +283,13 @@ async fn perform_refresh(app: &AppHandle, store: &AppStore, force: bool) -> Snap
     match result {
         Ok(items) => {
             let ad = store::build_ad(&items, &settings.store_number);
-            let notes = store.apply_refresh(items, ad);
+            let notes = store.apply_refresh(items, ad, &settings, &watchlist);
             send_notifications(app, &settings, notes);
-            let snapshot = store.snapshot();
-            send_refresh_emitted(app, &snapshot);
-            snapshot
+            emit_snapshot(app, store, db).await
         }
         Err(message) => {
             store.mark_error(&message);
-            let snapshot = store.snapshot();
-            send_refresh_emitted(app, &snapshot);
-            snapshot
+            emit_snapshot(app, store, db).await
         }
     }
 }
@@ -175,7 +317,8 @@ fn setup_tray(app: &tauri::App) -> tauri::Result<()> {
                 let handle = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let state = handle.state::<AppStore>();
-                    perform_refresh(&handle, &state, true).await;
+                    let db = handle.state::<DbHandle>();
+                    perform_refresh(&handle, &state, &db, true).await;
                 });
             }
             "quit" => app.exit(0),
@@ -204,8 +347,8 @@ fn setup_close_handler(app: &tauri::App) {
     let handle = app.handle().clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
-            let store = handle.state::<AppStore>();
-            if store.settings().close_to_tray {
+            let db = handle.state::<DbHandle>();
+            if db.settings().close_to_tray {
                 api.prevent_close();
                 if let Some(window) = handle.get_webview_window("main") {
                     let _ = window.hide();
@@ -220,15 +363,17 @@ fn start_scheduler(app: AppHandle) {
         tokio::time::sleep(Duration::from_secs(3)).await;
         {
             let state = app.state::<AppStore>();
-            if state.settings().auto_check {
-                perform_refresh(&app, &state, false).await;
+            let db = app.state::<DbHandle>();
+            if db.settings().auto_check {
+                perform_refresh(&app, &state, &db, false).await;
             }
         }
 
         loop {
             tokio::time::sleep(Duration::from_secs(300)).await;
             let state = app.state::<AppStore>();
-            let settings = state.settings();
+            let db = app.state::<DbHandle>();
+            let settings = db.settings();
             if !settings.auto_check {
                 continue;
             }
@@ -237,7 +382,7 @@ fn start_scheduler(app: AppHandle) {
                 .map(|hours| hours >= settings.check_interval_hours as f64)
                 .unwrap_or(true);
             if due {
-                perform_refresh(&app, &state, false).await;
+                perform_refresh(&app, &state, &db, false).await;
             }
         }
     });
@@ -245,7 +390,7 @@ fn start_scheduler(app: AppHandle) {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .register_asynchronous_uri_scheme_protocol("publiximg", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -256,10 +401,22 @@ pub fn run() {
         })
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_process::init());
+
+    #[cfg(desktop)]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    #[cfg(mobile)]
+    let builder = builder.plugin(tauri_plugin_geolocation::init());
+
+    builder
         .setup(|app| {
             let store = AppStore::load(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
+            let db = DbHandle::open(app.handle())
+                .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
+            store.save_mirror(&db.settings(), &db.watchlist());
             app.manage(store);
+            app.manage(db);
             let cache = images::ImageCache::new(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             app.manage(cache);
@@ -276,9 +433,18 @@ pub fn run() {
             get_ads_info,
             purge_ads,
             refresh,
+            reload_state,
             add_watch,
             remove_watch,
             save_settings,
+            get_db_info,
+            test_database,
+            connect_database,
+            disconnect_database,
+            search_stores,
+            nearby_stores,
+            approx_location,
+            check_update,
             quit_app,
             test_notification
         ])

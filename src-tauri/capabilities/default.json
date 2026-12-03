@@ -15,6 +15,11 @@
     "core:window:allow-is-maximized",
     "core:window:allow-set-focus",
     "notification:default",
-    "opener:default"
+    "opener:default",
+    "updater:default",
+    "process:allow-restart",
+    "geolocation:allow-check-permissions",
+    "geolocation:allow-request-permissions",
+    "geolocation:allow-get-current-position"
   ]
 }

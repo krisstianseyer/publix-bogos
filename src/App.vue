@@ -19,6 +19,12 @@ import {
   saveSettings,
 } from "./store";
 import { isPhone } from "./lib/platform";
+import {
+  installUpdate,
+  startUpdateChecks,
+  stopUpdateChecks,
+  updateInfo,
+} from "./lib/updates";
 import { applyAppearance } from "./theme";
 
 const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
@@ -52,11 +58,31 @@ onMounted(async () => {
   await init();
   applyCurrentTheme();
   window.addEventListener("wheel", onWheel, { passive: false });
+  startUpdateChecks(
+    () => snapshot.value?.settings.autoUpdate ?? true,
+    () => snapshot.value?.settings.updateIntervalHours ?? 24,
+  );
 });
+
+watch(
+  () => [
+    snapshot.value?.settings.autoUpdate,
+    snapshot.value?.settings.updateIntervalHours,
+  ],
+  () => {
+    if (booted.value) {
+      startUpdateChecks(
+        () => snapshot.value?.settings.autoUpdate ?? true,
+        () => snapshot.value?.settings.updateIntervalHours ?? 24,
+      );
+    }
+  },
+);
 
 onBeforeUnmount(() => {
   systemDark.removeEventListener("change", applyCurrentTheme);
   window.removeEventListener("wheel", onWheel);
+  stopUpdateChecks();
 });
 </script>
 
@@ -64,6 +90,26 @@ onBeforeUnmount(() => {
   <div class="flex h-full flex-col overflow-hidden bg-[var(--shell)] text-[var(--text)]">
     <PhoneHeader v-if="isPhone" />
     <TitleBar v-else />
+    <div
+      v-if="updateInfo?.available"
+      class="flex shrink-0 items-center gap-2 border-b px-4 py-1.5 text-xs"
+      :style="{
+        borderColor: 'var(--border)',
+        background: 'var(--accent-soft)',
+        color: 'var(--accent)',
+      }"
+    >
+      <span class="min-w-0 flex-1 truncate">
+        Version {{ updateInfo.latest }} is available.
+      </span>
+      <button
+        class="btn h-7 shrink-0 px-2.5 text-[11px] font-semibold"
+        :style="{ background: 'var(--accent)', color: 'var(--accent-contrast)' }"
+        @click="installUpdate"
+      >
+        Get it
+      </button>
+    </div>
     <div
       class="flex min-h-0 flex-1"
       :class="isPhone ? '' : 'gap-2 px-2 pb-2'"

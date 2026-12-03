@@ -40,12 +40,32 @@ defineEmits<{ close: [] }>();
       <ul class="muted mt-3 flex flex-col gap-1.5 text-xs leading-relaxed">
         <li>• Data comes from Publix's public weekly ad service.</li>
         <li>• Watchlist matching needs every keyword in the item name.</li>
-        <li>• Ads vary by store; change the store number in Settings.</li>
+        <li>• Ads vary by store; use the store finder in Settings.</li>
         <li>
           • Not affiliated with or endorsed by Publix Super Markets. Deals and
           availability can change without notice.
         </li>
       </ul>
+
+      <div class="mt-4 flex flex-wrap items-center gap-3 text-xs">
+        <a
+          class="inline-flex items-center gap-1.5 font-medium"
+          :style="{ color: 'var(--accent)' }"
+          href="https://github.com/krisstianseyer/publix-bogos"
+          @click.prevent="openUrl('https://github.com/krisstianseyer/publix-bogos')"
+        >
+          <ExternalLink :size="13" />
+          Source on GitHub
+        </a>
+        <a
+          class="inline-flex items-center gap-1.5 font-medium"
+          :style="{ color: 'var(--accent)' }"
+          href="https://ko-fi.com/krisstian"
+          @click.prevent="openUrl('https://ko-fi.com/krisstian')"
+        >
+          ❤️ Give Back
+        </a>
+      </div>
 
       <div class="mt-5 flex items-center justify-between gap-3">
         <button

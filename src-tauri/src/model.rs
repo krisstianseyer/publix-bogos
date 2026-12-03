@@ -31,6 +31,18 @@ pub struct Settings {
     pub purge_keep_ads: u32,
     #[serde(default = "default_purge_after_days")]
     pub purge_after_days: u32,
+    #[serde(default = "default_true")]
+    pub auto_update: bool,
+    #[serde(default = "default_update_interval")]
+    pub update_interval_hours: u32,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+fn default_update_interval() -> u32 {
+    24
 }
 
 impl Default for Settings {
@@ -49,6 +61,8 @@ impl Default for Settings {
             purge_mode: default_purge_mode(),
             purge_keep_ads: default_purge_keep_ads(),
             purge_after_days: default_purge_after_days(),
+            auto_update: true,
+            update_interval_hours: default_update_interval(),
         }
     }
 }
@@ -154,4 +168,29 @@ pub struct Snapshot {
     pub error: Option<String>,
     pub refreshing: bool,
     pub matches: usize,
+    pub db: crate::db::DbInfo,
+}
+
+/// A Publix store offered by the store finder.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StoreResult {
+    pub store_number: String,
+    pub name: String,
+    pub street: String,
+    pub city: String,
+    pub state: String,
+    pub zip: String,
+    pub distance: Option<f64>,
+}
+
+/// Newest release on GitHub, used by the update check.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateInfo {
+    pub current: String,
+    pub latest: String,
+    pub available: bool,
+    pub url: String,
+    pub notes: String,
 }
