@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use serde::Deserialize;
 
 use crate::model::BogoItem;
+use crate::text;
 
 const SAVINGS_URL: &str = "https://services.publix.com/api/v4/savings?smImg=235&enImg=368&fallbackImg=false&isMobile=false&page=1&pageSize=0&includePersonalizedDeals=false&includeSneakPeekForAnon=true&languageID=1&getSavingType=weeklyAd&isWeb=true";
 
@@ -130,11 +131,11 @@ pub async fn fetch_weekly_ad(store: &str) -> Result<Vec<BogoItem>, String> {
     let mut items: Vec<BogoItem> = Vec::new();
 
     for raw in envelope.savings {
-        let title = clean_text(raw.title.unwrap_or_default());
+        let title = text::clean(&raw.title.unwrap_or_default());
         if title.is_empty() {
             continue;
         }
-        let deal = clean_text(raw.savings);
+        let deal = text::clean(&raw.savings);
         let bogo = is_bogo(&deal) || is_bogo(&title);
         let end_date = raw.wa_end_date.clone().unwrap_or_default();
         match parse_date(&end_date) {
@@ -160,16 +161,16 @@ pub async fn fetch_weekly_ad(store: &str) -> Result<Vec<BogoItem>, String> {
                 raw.id
             },
             title,
-            brand: clean_text(raw.brand.unwrap_or_default()),
+            brand: text::clean(&raw.brand.unwrap_or_default()),
             deal: deal.clone(),
-            description: clean_text(raw.description.unwrap_or_default()),
-            additional_info: clean_text(raw.additional_deal_info.unwrap_or_default()),
+            description: text::clean(&raw.description.unwrap_or_default()),
+            additional_info: text::clean(&raw.additional_deal_info.unwrap_or_default()),
             start_date: raw.wa_start_date.unwrap_or_default(),
             end_date,
             start_label: raw.wa_start_date_formatted.unwrap_or_default(),
             end_label: raw.wa_end_date_formatted.unwrap_or_default(),
             image_url: raw.image_url.unwrap_or_default(),
-            department: clean_text(raw.department.unwrap_or_default()),
+            department: text::clean(&raw.department.unwrap_or_default()),
             categories: raw.categories,
             sneak_peek: raw.is_sneak_peek,
             requires_coupon: requires_coupon(&deal),
@@ -184,22 +185,6 @@ pub async fn fetch_weekly_ad(store: &str) -> Result<Vec<BogoItem>, String> {
             .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
     });
     Ok(items)
-}
-
-fn clean_text(value: String) -> String {
-    value
-        .replace("&#13;&#10;", " ")
-        .replace("&#x27;", "'")
-        .replace("&#39;", "'")
-        .replace("&ndash;", "–")
-        .replace("&mdash;", "—")
-        .replace("&nbsp;", " ")
-        .replace("&quot;", "\"")
-        .replace("&amp;", "&")
-        .trim()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 #[cfg(test)]
@@ -233,14 +218,6 @@ mod tests {
     fn coupon_deals_are_flagged() {
         assert!(requires_coupon("Buy 1 Get 1 FREE WITH DIGITAL COUPON"));
         assert!(!requires_coupon("Buy 1 Get 1 FREE"));
-    }
-
-    #[test]
-    fn cleanup_decodes_entities() {
-        assert_eq!(
-            clean_text("Walker&#39;s &amp; Co&ndash;".to_string()),
-            "Walker's & Co–"
-        );
     }
 }
 

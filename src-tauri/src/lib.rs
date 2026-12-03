@@ -4,6 +4,7 @@ mod images;
 mod matching;
 mod model;
 mod store;
+mod text;
 
 use std::time::Duration;
 

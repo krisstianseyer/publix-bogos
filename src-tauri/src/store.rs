@@ -64,8 +64,17 @@ impl AppStore {
         }
 
         let mut ads = archive::load(&ads_path);
+        // Ads cached by older versions still hold raw HTML entities in their text.
+        for record in &mut ads {
+            for item in &mut record.items {
+                crate::text::clean_item(item);
+            }
+        }
         // Move an ad written by an older version out of state.json.
-        let legacy_items = std::mem::take(&mut persisted.items);
+        let mut legacy_items = std::mem::take(&mut persisted.items);
+        for item in &mut legacy_items {
+            crate::text::clean_item(item);
+        }
         if let Some(ad) = persisted.ad.take() {
             if !legacy_items.is_empty() {
                 archive::upsert(
