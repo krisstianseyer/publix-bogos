@@ -1,0 +1,11 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcFdxSG9TTlgrblZFSE1yQkNmUHU5V0c5aVJDby9vWjk3UFpGZHIwbkVvOGtkbER4K0hHQkJ6UDNMVDN1MU9pMEh0NldCRWpaamhHbko0bGRrc3AyU2N0LzBtOUNkd1F3PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2MzM3NDc2CWZpbGU6UHVibGl4IEJPR09zXzEuNi4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjYuMQpOTUNra3JrT2lGelRlZndoODZLa05rbldsdm1zVHNQc1lDV1NhbGpud2RJOFY2U3JPOHo2TnNXWXdCYjVrN0RiSWtXcytqeGUxajhqSjE0NlQzYXVCQT09Cg==",
+      "url": "https://github.com/krisstianseyer/publix-bogos/releases/download/v1.6.1/Publix.BOGOs_1.6.1_x64-setup.exe"
+    }
+  },
+  "pub_date": "2026-12-03T22:38:15Z",
+  "notes": "Renames the local database file to publix-bogos.db and migrates existing data.",
+  "version": "1.6.1"
+}

@@ -180,7 +180,8 @@ impl DbHandle {
             .map_err(|e| format!("Could not locate the app folder: {e}"))?;
         fs::create_dir_all(&dir).map_err(|e| format!("Could not create the app folder: {e}"))?;
         let config_path = dir.join("database.json");
-        let local_path = dir.join("publix.db");
+        let local_path = dir.join("publix-bogos.db");
+        adopt_legacy_db(&dir, &local_path);
         let config = read_config(&config_path);
         let handle = Self {
             state: tokio::sync::Mutex::new(State {
@@ -476,6 +477,31 @@ fn read_config(path: &Path) -> DbConfig {
 fn write_config(path: &Path, config: &DbConfig) -> Result<(), String> {
     let text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
     fs::write(path, text).map_err(|e| format!("Could not save the database settings: {e}"))
+}
+
+/// Older builds named the local database publix.db; move it to the current
+/// name so an update keeps the existing rows.
+fn adopt_legacy_db(dir: &Path, local_path: &Path) {
+    if local_path.exists() {
+        return;
+    }
+    let legacy = dir.join("publix.db");
+    if !legacy.exists() {
+        return;
+    }
+    if fs::rename(&legacy, local_path).is_err() {
+        if fs::copy(&legacy, local_path).is_err() {
+            return;
+        }
+        let _ = fs::remove_file(&legacy);
+    }
+    // libSQL may leave a write-ahead log and shared-memory file beside the DB.
+    for suffix in ["-wal", "-shm"] {
+        let from = dir.join(format!("publix.db{suffix}"));
+        if from.exists() {
+            let _ = fs::rename(&from, dir.join(format!("publix-bogos.db{suffix}")));
+        }
+    }
 }
 
 /// Read the watchlist and settings an older version kept in state.json.
