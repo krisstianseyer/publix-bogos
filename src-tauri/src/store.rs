@@ -167,8 +167,9 @@ impl AppStore {
                 if matching::matches_item(&watch.tokens, &item.title, &item.brand) {
                     let key = format!("{}|{}", watch.id, item.id);
                     if guard.notified.insert(key) {
+                        let prefix = if item.bogo { "BOGO" } else { "In the ad" };
                         notes.push((
-                            format!("BOGO: {}", truncate(&item.title, 80)),
+                            format!("{}: {}", prefix, truncate(&item.title, 80)),
                             format!("{} · matches \"{}\"", item.deal, watch.name),
                         ));
                     }

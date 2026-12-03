@@ -1,13 +1,14 @@
 # Publix BOGOs
 
-Desktop app that pulls the current Publix weekly ad and tells you when the products you watch are buy one, get one free.
+Desktop app that pulls the current Publix weekly ad and tells you when the products you watch appear in it.
 
 ## What it does
 
 - Fetches the weekly ad for your Publix store from Publix's public savings service.
-- Keeps only buy-one-get-one offers (including digital-coupon BOGOs, clearly labelled).
-- Matches those offers against an editable watchlist and shows them in-app.
-- Sends a Windows notification the first time a watched product becomes a BOGO.
+- Lists every product in the ad, with buy-one-get-one offers sorted first and clearly labelled.
+- Lets you watch any product straight from its card; watches stay until you remove them, across ad weeks.
+- Matches the ad against your watchlist and shows the matches in-app.
+- Sends a Windows notification the first time a watched product appears in the ad.
 - Keeps checking in the background (system tray) at the interval you choose.
 
 ## Stack
@@ -43,7 +44,7 @@ Windows artifacts land in `src-tauri/target/release/bundle/nsis/` and the portab
 
 ## How matching works
 
-Every meaningful word in a watchlist entry must appear in the ad item's name or brand. Case, punctuation, plurals and filler words (`the`, `with`, `and`, …) are ignored. So `Ben & Jerry's` matches “Ben & Jerry's Ice Cream” but not “Ben & Jerry's Cookies” if you add `ice cream`.
+Every meaningful word in a watchlist entry must appear in the ad item's name or brand. Case, punctuation, plurals and filler words (`the`, `with`, `and`, …) are ignored. So `Ben & Jerry's` matches “Ben & Jerry's Ice Cream” but not “Ben & Jerry's Cookies” if you add `ice cream`. Bookmarking a card adds that product's exact title, so it keeps matching as long as Publix lists the product under the same name.
 
 ## Data source
 

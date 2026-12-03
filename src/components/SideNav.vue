@@ -11,7 +11,7 @@ import { aboutOpen, busy, refresh, snapshot, tab } from "../store";
 import type { Tab } from "../types";
 
 const track: { id: Tab; label: string; icon: unknown }[] = [
-  { id: "specials", label: "Weekly BOGOs", icon: ShoppingBag },
+  { id: "specials", label: "Weekly Ad", icon: ShoppingBag },
   { id: "matches", label: "Matches", icon: Sparkles },
   { id: "watchlist", label: "Watchlist", icon: ClipboardList },
 ];

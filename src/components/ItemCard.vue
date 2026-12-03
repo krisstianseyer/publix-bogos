@@ -1,16 +1,45 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ExternalLink, ShoppingBag, Sparkles } from "@lucide/vue";
+import {
+  BookmarkCheck,
+  BookmarkPlus,
+  ExternalLink,
+  ShoppingBag,
+  Sparkles,
+} from "@lucide/vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
+import { addWatch, removeWatch, snapshot } from "../store";
 import type { BogoItem } from "../types";
 
 const props = defineProps<{ item: BogoItem }>();
 const imageFailed = ref(false);
+const pending = ref(false);
 const matched = computed(() => props.item.matchedWatchIds.length > 0);
+const watchedId = computed(() => {
+  const title = props.item.title.trim().toLowerCase();
+  return (
+    snapshot.value?.watchlist.find(
+      (watch) => watch.name.trim().toLowerCase() === title,
+    )?.id ?? null
+  );
+});
 const dates = computed(() => {
   if (!props.item.startLabel && !props.item.endLabel) return "";
   return `${props.item.startLabel} – ${props.item.endLabel}`;
 });
+
+async function toggleWatch() {
+  if (pending.value) return;
+  pending.value = true;
+  try {
+    if (watchedId.value) await removeWatch(watchedId.value);
+    else await addWatch(props.item.title);
+  } catch {
+    /* toast already shown */
+  } finally {
+    pending.value = false;
+  }
+}
 </script>
 
 <template>
@@ -36,9 +65,13 @@ const dates = computed(() => {
     <div class="flex min-w-0 flex-1 flex-col">
       <div class="flex flex-wrap items-center gap-1.5">
         <span
+          v-if="item.bogo"
           class="chip"
           :style="{ background: 'var(--accent-soft)', color: 'var(--accent)' }"
         >
+          {{ item.deal }}
+        </span>
+        <span v-else class="chip border border-[var(--border)] font-semibold">
           {{ item.deal }}
         </span>
         <span v-if="item.requiresCoupon" class="chip border border-[var(--border)] muted">
@@ -65,26 +98,48 @@ const dates = computed(() => {
         {{ item.description }}
       </p>
 
-      <div class="mt-auto flex items-center justify-between gap-2 pt-2">
+      <div class="mt-auto flex items-end justify-between gap-2 pt-2">
         <span
           v-if="matched"
-          class="inline-flex items-center gap-1.5 text-xs font-medium"
+          class="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium"
           :style="{ color: 'var(--accent)' }"
         >
-          <Sparkles :size="13" />
-          Watching: {{ item.matchedWatchNames.join(", ") }}
+          <Sparkles :size="13" class="shrink-0" />
+          <span class="truncate">Watching: {{ item.matchedWatchNames.join(", ") }}</span>
         </span>
-        <span v-else class="muted text-[11px]">
-          {{ item.additionalInfo || "Weekly ad BOGO" }}
+        <span v-else class="muted min-w-0 truncate text-[11px]">
+          {{ item.additionalInfo || (item.bogo ? "Weekly ad BOGO" : "Weekly ad deal") }}
         </span>
 
-        <button
-          class="grid h-7 w-7 shrink-0 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]"
-          title="Open the Publix weekly ad"
-          @click="openUrl('https://www.publix.com/savings/weekly-ad')"
-        >
-          <ExternalLink :size="14" />
-        </button>
+        <div class="flex shrink-0 items-center gap-1">
+          <button
+            class="grid h-7 w-7 shrink-0 place-items-center rounded-md transition-colors hover:bg-[var(--hover)] disabled:opacity-50"
+            :class="watchedId ? '' : 'text-[var(--muted)] hover:text-[var(--text)]'"
+            :style="
+              watchedId
+                ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                : undefined
+            "
+            :disabled="pending"
+            :title="
+              watchedId
+                ? `Stop watching ${item.title}`
+                : `Watch ${item.title} every week`
+            "
+            :aria-pressed="!!watchedId"
+            @click="toggleWatch"
+          >
+            <BookmarkCheck v-if="watchedId" :size="14" />
+            <BookmarkPlus v-else :size="14" />
+          </button>
+          <button
+            class="grid h-7 w-7 shrink-0 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]"
+            title="Open the Publix weekly ad"
+            @click="openUrl('https://www.publix.com/savings/weekly-ad')"
+          >
+            <ExternalLink :size="14" />
+          </button>
+        </div>
       </div>
     </div>
   </article>

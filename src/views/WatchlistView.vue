@@ -40,8 +40,9 @@ const matchCounts = computed(() => {
       Watchlist
     </h1>
     <p class="muted mt-1 text-sm">
-      Add products or brands. Every meaningful word you type must appear in the
-      ad item's name or brand.
+      Add products or brands from the weekly ad. Every meaningful word you type
+      must appear in the ad item's name or brand. Entries stay watched until you
+      remove them.
     </p>
 
     <form class="mt-6 flex gap-2" @submit.prevent="submit">
@@ -72,8 +73,8 @@ const matchCounts = computed(() => {
     >
       <ClipboardList :size="40" :stroke-width="1.2" class="muted" />
       <p class="muted max-w-sm text-sm">
-        Nothing on the watchlist yet. Add your regulars and the app tells you
-        when Publix runs them buy one, get one free.
+        Nothing on the watchlist yet. Bookmark products on any weekly ad card
+        and the app tells you whenever they are in the ad.
       </p>
     </div>
 
@@ -94,9 +95,9 @@ const matchCounts = computed(() => {
                 color: 'var(--accent)',
               }"
             >
-              {{ matchCounts.get(watch.id) }} BOGO now
+              {{ matchCounts.get(watch.id) }} in ad now
             </span>
-            <span v-else class="muted text-[11px]">No BOGO this week</span>
+            <span v-else class="muted text-[11px]">Not in this week's ad</span>
           </div>
           <div class="mt-1 flex flex-wrap gap-1">
             <span

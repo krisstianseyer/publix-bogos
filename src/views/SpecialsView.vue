@@ -9,6 +9,7 @@ const matchesOnly = ref(false);
 const includeCoupons = ref(true);
 
 const items = computed(() => snapshot.value?.items ?? []);
+const bogoCount = computed(() => items.value.filter((item) => item.bogo).length);
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
@@ -25,12 +26,14 @@ const filtered = computed(() => {
       (a, b) =>
         Number(b.matchedWatchIds.length > 0) -
           Number(a.matchedWatchIds.length > 0) ||
+        Number(b.bogo) - Number(a.bogo) ||
         a.title.localeCompare(b.title),
     );
 });
 
 const stats = computed(() => [
-  { label: "BOGO offers", value: items.value.length },
+  { label: "Ad products", value: items.value.length },
+  { label: "BOGO offers", value: bogoCount.value },
   { label: "Your matches", value: snapshot.value?.matches ?? 0 },
   { label: "Watching", value: snapshot.value?.watchlist.length ?? 0 },
   { label: "Last check", value: snapshot.value?.lastCheckedLabel ?? "—" },
@@ -45,12 +48,12 @@ const stats = computed(() => [
           Publix weekly ad · Store {{ snapshot?.settings.storeNumber }}
         </p>
         <h1 class="mt-1 text-[28px] font-semibold leading-tight tracking-tight">
-          This week's BOGOs
+          This week's ad
         </h1>
         <p class="muted mt-1 text-sm">
           <template v-if="snapshot?.ad">
-            Ad week {{ snapshot.ad.label }} · {{ items.length }} buy-one-get-one
-            offers
+            Ad week {{ snapshot.ad.label }} · {{ items.length }} products ·
+            {{ bogoCount }} buy-one-get-one
           </template>
           <template v-else> No ad data yet — refresh to pull this week's ad. </template>
         </p>
@@ -68,7 +71,7 @@ const stats = computed(() => [
       </button>
     </div>
 
-    <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div class="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-5">
       <div v-for="stat in stats" :key="stat.label" class="card px-4 py-3">
         <p class="muted text-[11px] font-medium uppercase tracking-wider">
           {{ stat.label }}
@@ -99,7 +102,8 @@ const stats = computed(() => [
       class="card mt-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3"
     >
       <span class="text-sm">
-        Add products to your watchlist to be alerted the moment they are BOGO.
+        Tap the bookmark on any ad product to watch it every week — entries stay
+        until you remove them.
       </span>
       <button class="btn btn-outline h-8 px-3 text-xs" @click="tab = 'watchlist'">
         Open watchlist
@@ -115,7 +119,7 @@ const stats = computed(() => [
         <input
           v-model="query"
           class="input h-10 pl-9"
-          placeholder="Search deals, brands or departments"
+          placeholder="Search the weekly ad"
         />
       </div>
       <button
@@ -167,8 +171,8 @@ const stats = computed(() => [
       <p class="muted text-sm">
         {{
           items.length
-            ? "No BOGO offers match your filters."
-            : "No ad data yet. Refresh to pull this week's Publix BOGOs."
+            ? "No ad products match your filters."
+            : "No ad data yet. Refresh to pull this week's Publix ad."
         }}
       </p>
       <button

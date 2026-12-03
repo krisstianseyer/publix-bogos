@@ -23,9 +23,9 @@ const matchTotal = computed(() => totalMatches(groups.value));
       Watch matches
     </h1>
     <p class="muted mt-1 text-sm">
-      {{ matchTotal }} BOGO
-      {{ matchTotal === 1 ? "offer matches" : "offers match" }} your watchlist
-      this ad week.
+      {{ matchTotal }} weekly ad
+      {{ matchTotal === 1 ? "product matches" : "products match" }} your
+      watchlist this ad week.
     </p>
 
     <div
@@ -35,7 +35,7 @@ const matchTotal = computed(() => totalMatches(groups.value));
       <Sparkles :size="40" :stroke-width="1.2" class="muted" />
       <p class="muted max-w-sm text-sm">
         Your watchlist is empty. Add products you buy often and this view fills
-        up whenever they appear in a Publix BOGO.
+        up whenever they appear in the Publix weekly ad.
       </p>
       <button
         class="btn btn-outline h-9 px-4 text-xs"
@@ -60,11 +60,11 @@ const matchTotal = computed(() => totalMatches(groups.value));
                 color: 'var(--accent)',
               }"
             >
-              {{ group.items.length }} BOGO
+              {{ group.items.length }} in ad
             </span>
           </div>
           <span v-if="!group.items.length" class="muted text-xs">
-            Not on BOGO this week
+            Not in this week's ad
           </span>
         </div>
 
@@ -74,12 +74,9 @@ const matchTotal = computed(() => totalMatches(groups.value));
         >
           <ItemCard v-for="item in group.items" :key="item.id" :item="item" />
         </div>
-        <div
-          v-else
-          class="card muted px-4 py-3 text-xs"
-        >
-          We'll alert you the next time “{{ group.watch.name }}” is part of a
-          buy-one-get-one offer.
+        <div v-else class="card muted px-4 py-3 text-xs">
+          We'll alert you the next time “{{ group.watch.name }}” appears in the
+          weekly ad.
         </div>
       </section>
     </div>

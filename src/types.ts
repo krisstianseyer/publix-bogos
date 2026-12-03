@@ -30,6 +30,7 @@ export interface BogoItem {
   categories: string[];
   sneakPeek: boolean;
   requiresCoupon: boolean;
+  bogo: boolean;
   matchedWatchIds: string[];
   matchedWatchNames: string[];
 }

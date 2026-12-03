@@ -90,7 +90,7 @@ fn parse_date(value: &str) -> Option<DateTime<Utc>> {
         .map(|d| d.with_timezone(&Utc))
 }
 
-/// Fetch the weekly ad and keep in-date BOGO offers for the given store.
+/// Fetch the weekly ad and keep every in-date product listed for the store.
 pub async fn fetch_weekly_ad(store: &str) -> Result<Vec<BogoItem>, String> {
     let client = reqwest::Client::builder()
         .user_agent(USER_AGENT)
@@ -135,9 +135,7 @@ pub async fn fetch_weekly_ad(store: &str) -> Result<Vec<BogoItem>, String> {
             continue;
         }
         let deal = clean_text(raw.savings);
-        if !is_bogo(&deal) && !is_bogo(&title) {
-            continue;
-        }
+        let bogo = is_bogo(&deal) || is_bogo(&title);
         let end_date = raw.wa_end_date.clone().unwrap_or_default();
         match parse_date(&end_date) {
             Some(end) if end < now - chrono::Duration::hours(12) => continue,
@@ -175,10 +173,16 @@ pub async fn fetch_weekly_ad(store: &str) -> Result<Vec<BogoItem>, String> {
             categories: raw.categories,
             sneak_peek: raw.is_sneak_peek,
             requires_coupon: requires_coupon(&deal),
+            bogo,
         });
     }
 
-    items.sort_by_key(|a| a.title.to_lowercase());
+    // Buy-one-get-one offers surface first; the rest follow alphabetically.
+    items.sort_by(|a, b| {
+        b.bogo
+            .cmp(&a.bogo)
+            .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+    });
     Ok(items)
 }
 

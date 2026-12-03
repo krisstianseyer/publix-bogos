@@ -62,6 +62,8 @@ pub struct BogoItem {
     pub sneak_peek: bool,
     #[serde(default)]
     pub requires_coupon: bool,
+    #[serde(default)]
+    pub bogo: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

@@ -110,7 +110,7 @@ const intervals = [1, 3, 6, 12, 24];
           </label>
 
           <label class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium">Check for new BOGOs</span>
+            <span class="text-xs font-medium">Check for ad updates</span>
             <select
               class="input h-9"
               :value="settings.checkIntervalHours"
@@ -351,7 +351,7 @@ const intervals = [1, 3, 6, 12, 24];
             }}</span>
           </p>
           <p class="muted">
-            BOGO offers
+            Ad products
             <span class="text-[var(--text)]">{{
               snapshot?.items.length ?? 0
             }}</span>
