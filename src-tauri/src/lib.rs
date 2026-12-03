@@ -1,4 +1,5 @@
 mod api;
+mod archive;
 mod matching;
 mod model;
 mod store;
@@ -10,12 +11,22 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_notification::NotificationExt;
 
-use model::{Settings, Snapshot};
+use model::{AdsInfo, Settings, Snapshot};
 use store::AppStore;
 
 #[tauri::command]
 fn get_snapshot(state: tauri::State<'_, AppStore>) -> Snapshot {
     state.snapshot()
+}
+
+#[tauri::command]
+fn get_ads_info(state: tauri::State<'_, AppStore>) -> AdsInfo {
+    state.ads_info()
+}
+
+#[tauri::command]
+fn purge_ads(state: tauri::State<'_, AppStore>) -> AdsInfo {
+    state.purge_ads()
 }
 
 #[tauri::command]
@@ -243,6 +254,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
+            get_ads_info,
+            purge_ads,
             refresh,
             add_watch,
             remove_watch,

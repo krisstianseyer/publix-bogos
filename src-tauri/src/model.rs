@@ -1,5 +1,17 @@
 use serde::{Deserialize, Serialize};
 
+fn default_purge_mode() -> String {
+    "never".into()
+}
+
+fn default_purge_keep_ads() -> u32 {
+    12
+}
+
+fn default_purge_after_days() -> u32 {
+    90
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -13,6 +25,12 @@ pub struct Settings {
     pub font_family: String,
     pub font_size: u32,
     pub zoom: f32,
+    #[serde(default = "default_purge_mode")]
+    pub purge_mode: String,
+    #[serde(default = "default_purge_keep_ads")]
+    pub purge_keep_ads: u32,
+    #[serde(default = "default_purge_after_days")]
+    pub purge_after_days: u32,
 }
 
 impl Default for Settings {
@@ -28,6 +46,9 @@ impl Default for Settings {
             font_family: "Verdana".into(),
             font_size: 14,
             zoom: 1.0,
+            purge_mode: default_purge_mode(),
+            purge_keep_ads: default_purge_keep_ads(),
+            purge_after_days: default_purge_after_days(),
         }
     }
 }
@@ -85,6 +106,28 @@ pub struct AdInfo {
     pub store_number: String,
     pub fetched_at: String,
     pub total: usize,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdSummary {
+    pub id: String,
+    pub label: String,
+    pub store_number: String,
+    pub end_date: String,
+    pub fetched_at: String,
+    pub total: usize,
+    pub bytes: u64,
+    pub current: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AdsInfo {
+    pub count: usize,
+    pub total_bytes: u64,
+    pub file_path: String,
+    pub ads: Vec<AdSummary>,
 }
 
 #[derive(Debug, Clone, Serialize)]

@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
+  Archive,
   Bell,
   Database,
   Info,
@@ -9,13 +10,29 @@ import {
   RotateCcw,
   Store,
   Power,
+  Trash2,
 } from "@lucide/vue";
 import Toggle from "../components/Toggle.vue";
-import { aboutOpen, busy, notify, quit, refresh, saveSettings, snapshot, testNotification } from "../store";
-import type { Settings, ThemeMode } from "../types";
+import {
+  adsInfo,
+  aboutOpen,
+  busy,
+  loadAds,
+  notify,
+  purgeAds,
+  quit,
+  refresh,
+  saveSettings,
+  snapshot,
+  testNotification,
+} from "../store";
+import type { PurgeMode, Settings, ThemeMode } from "../types";
 
 const settings = computed(() => snapshot.value?.settings);
 const storeNumber = ref(settings.value?.storeNumber ?? "");
+
+onMounted(loadAds);
+watch(() => snapshot.value?.lastChecked, loadAds);
 
 watch(
   () => snapshot.value?.settings.storeNumber,
@@ -29,6 +46,32 @@ function update(patch: Partial<Settings>) {
   const next = { ...snapshot.value.settings, ...patch };
   snapshot.value = { ...snapshot.value, settings: next };
   saveSettings(next);
+}
+
+function updateNumber(field: "purgeKeepAds" | "purgeAfterDays", event: Event) {
+  const value = Number((event.target as HTMLInputElement).value);
+  if (!Number.isFinite(value) || value < 1) return;
+  update(
+    field === "purgeKeepAds"
+      ? { purgeKeepAds: value }
+      : { purgeAfterDays: value },
+  );
+}
+
+function formatBytes(bytes: number) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function savedLabel(value: string) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "—";
+  return date.toLocaleDateString(undefined, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+  });
 }
 
 function commitStore() {
@@ -332,6 +375,128 @@ const intervals = [1, 3, 6, 12, 24];
             zoom.
           </p>
         </div>
+      </section>
+
+      <!-- Weekly ad archive -->
+      <section class="card p-5">
+        <div class="flex items-center gap-2">
+          <Archive :size="17" :stroke-width="1.7" />
+          <h2 class="text-[15px] font-semibold">Weekly ad archive</h2>
+        </div>
+        <p class="muted mt-1 text-[11px]">
+          Every weekly ad is saved to disk and kept. Nothing is removed unless
+          you set a retention rule here.
+        </p>
+
+        <div class="mt-4 grid gap-4 sm:grid-cols-2">
+          <label class="flex flex-col gap-1.5">
+            <span class="text-xs font-medium">Retention</span>
+            <select
+              class="input h-9"
+              :value="settings.purgeMode"
+              @change="
+                update({
+                  purgeMode: ($event.target as HTMLSelectElement)
+                    .value as PurgeMode,
+                })
+              "
+            >
+              <option value="never">Keep every ad</option>
+              <option value="count">Keep the last N ads</option>
+              <option value="days">Delete ads older than N days</option>
+            </select>
+            <span class="muted text-[11px]">
+              Applied after each ad update, and when you press Purge now.
+            </span>
+          </label>
+
+          <label
+            v-if="settings.purgeMode === 'count'"
+            class="flex flex-col gap-1.5"
+          >
+            <span class="text-xs font-medium">Ads to keep</span>
+            <input
+              class="input h-9"
+              type="number"
+              min="1"
+              max="104"
+              :value="settings.purgeKeepAds"
+              @change="updateNumber('purgeKeepAds', $event)"
+            />
+            <span class="muted text-[11px]"
+              >The current ad is always kept.</span
+            >
+          </label>
+          <label
+            v-else-if="settings.purgeMode === 'days'"
+            class="flex flex-col gap-1.5"
+          >
+            <span class="text-xs font-medium">Days to keep</span>
+            <input
+              class="input h-9"
+              type="number"
+              min="7"
+              max="3650"
+              :value="settings.purgeAfterDays"
+              @change="updateNumber('purgeAfterDays', $event)"
+            />
+            <span class="muted text-[11px]"
+              >The current ad is always kept.</span
+            >
+          </label>
+        </div>
+
+        <div class="mt-4 flex flex-wrap items-center gap-2">
+          <button
+            class="btn btn-outline h-9 px-3 text-xs"
+            :disabled="settings.purgeMode === 'never'"
+            :title="
+              settings.purgeMode === 'never'
+                ? 'Pick a retention rule first'
+                : 'Apply the retention rule now'
+            "
+            @click="purgeAds"
+          >
+            <Trash2 :size="14" />
+            Purge now
+          </button>
+          <span class="muted text-xs">
+            {{ adsInfo?.count ?? 0 }} saved ·
+            {{ formatBytes(adsInfo?.totalBytes ?? 0) }}
+          </span>
+        </div>
+
+        <div
+          v-if="adsInfo?.ads.length"
+          class="mt-4 max-h-64 overflow-y-auto rounded-lg border border-[var(--border)]"
+        >
+          <div
+            v-for="ad in adsInfo.ads"
+            :key="ad.id"
+            class="flex items-center justify-between gap-3 border-b border-[var(--border)] px-3 py-2 last:border-b-0"
+          >
+            <div class="min-w-0">
+              <p class="truncate text-xs font-medium">
+                {{ ad.label }}
+                <span v-if="ad.current" class="muted">· current</span>
+              </p>
+              <p class="muted truncate text-[11px]">
+                Store {{ ad.storeNumber }} · {{ ad.total }} products · saved
+                {{ savedLabel(ad.fetchedAt) }}
+              </p>
+            </div>
+            <span class="muted shrink-0 text-[11px]">
+              {{ formatBytes(ad.bytes) }}
+            </span>
+          </div>
+        </div>
+        <p v-else class="muted mt-4 text-xs">No ads saved yet.</p>
+        <p
+          class="muted mt-2 truncate text-[11px]"
+          :title="adsInfo?.filePath"
+        >
+          {{ adsInfo?.filePath }}
+        </p>
       </section>
 
       <!-- Data -->

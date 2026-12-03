@@ -1,5 +1,6 @@
 export type ThemeMode = "system" | "light" | "dark";
 export type Tab = "specials" | "matches" | "watchlist" | "settings";
+export type PurgeMode = "never" | "count" | "days";
 
 export interface Settings {
   storeNumber: string;
@@ -12,6 +13,9 @@ export interface Settings {
   fontFamily: string;
   fontSize: number;
   zoom: number;
+  purgeMode: PurgeMode;
+  purgeKeepAds: number;
+  purgeAfterDays: number;
 }
 
 export interface BogoItem {
@@ -49,6 +53,24 @@ export interface AdInfo {
   storeNumber: string;
   fetchedAt: string;
   total: number;
+}
+
+export interface AdSummary {
+  id: string;
+  label: string;
+  storeNumber: string;
+  endDate: string;
+  fetchedAt: string;
+  total: number;
+  bytes: number;
+  current: boolean;
+}
+
+export interface AdsInfo {
+  count: number;
+  totalBytes: number;
+  filePath: string;
+  ads: AdSummary[];
 }
 
 export interface Snapshot {

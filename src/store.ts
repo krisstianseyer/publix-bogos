@@ -1,9 +1,10 @@
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import type { Settings, Snapshot, Tab } from "./types";
+import type { AdsInfo, Settings, Snapshot, Tab } from "./types";
 
 export const snapshot = ref<Snapshot | null>(null);
+export const adsInfo = ref<AdsInfo | null>(null);
 export const booted = ref(false);
 export const busy = ref(false);
 export const tab = ref<Tab>("specials");
@@ -21,10 +22,30 @@ export function notify(message: string) {
 
 export async function init() {
   snapshot.value = await invoke<Snapshot>("get_snapshot");
+  await loadAds();
   await listen<Snapshot>("state-updated", (event) => {
     snapshot.value = event.payload;
   });
   booted.value = true;
+}
+
+export async function loadAds() {
+  adsInfo.value = await invoke<AdsInfo>("get_ads_info");
+}
+
+export async function purgeAds() {
+  const before = adsInfo.value?.count ?? 0;
+  try {
+    adsInfo.value = await invoke<AdsInfo>("purge_ads");
+    const removed = before - adsInfo.value.count;
+    notify(
+      removed > 0
+        ? `Purged ${removed} old weekly ${removed === 1 ? "ad" : "ads"}.`
+        : "Nothing to purge — every saved ad is within the retention rule.",
+    );
+  } catch (error) {
+    notify(String(error));
+  }
 }
 
 export async function refresh() {
