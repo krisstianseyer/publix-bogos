@@ -1,0 +1,131 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  color-scheme: light;
+  --shell: #f8f9fb;
+  --panel: #ffffff;
+  --text: #111111;
+  --muted: #6b7280;
+  --border: #e5e7eb;
+  --hover: #ebedf0;
+  --accent: #111827;
+  --accent-contrast: #ffffff;
+  --accent-soft: rgba(17, 24, 39, 0.08);
+  --app-font: Verdana, Segoe UI, sans-serif;
+  --app-size: 14px;
+}
+
+html.dark {
+  color-scheme: dark;
+  --shell: #212225;
+  --panel: #2a2c30;
+  --text: #ecedef;
+  --muted: #9aa0a8;
+  --border: #3a3d42;
+  --hover: #34373c;
+  --accent: #ecedef;
+  --accent-contrast: #212225;
+  --accent-soft: rgba(236, 237, 239, 0.14);
+}
+
+html,
+body,
+#app {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--shell);
+  color: var(--text);
+  font-family: var(--app-font);
+  font-size: 1rem;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+}
+
+input,
+textarea {
+  user-select: text;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 3px solid transparent;
+  background-clip: content-box;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl border;
+    border-color: var(--border);
+    background: var(--panel);
+  }
+
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-100 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: var(--accent-contrast);
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    filter: brightness(1.08);
+  }
+
+  .btn-ghost {
+    color: var(--text);
+  }
+
+  .btn-ghost:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .btn-outline {
+    border: 1px solid var(--border);
+    color: var(--text);
+    background: var(--panel);
+  }
+
+  .btn-outline:hover:not(:disabled) {
+    background: var(--hover);
+  }
+
+  .input {
+    @apply w-full rounded-lg border bg-transparent px-3 py-2 text-sm outline-none transition-colors;
+    border-color: var(--border);
+    color: var(--text);
+  }
+
+  .input::placeholder {
+    color: var(--muted);
+  }
+
+  .input:focus {
+    border-color: var(--accent);
+  }
+
+  .chip {
+    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium;
+  }
+
+  .muted {
+    color: var(--muted);
+  }
+}
