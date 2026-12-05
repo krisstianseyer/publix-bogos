@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -11,7 +11,9 @@ use tauri::{AppHandle, Manager};
 use crate::archive::{self, AdRecord};
 use crate::db::DbInfo;
 use crate::matching;
-use crate::model::{AdInfo, AdsInfo, BogoItem, ItemView, Settings, Snapshot, WatchItem};
+use crate::model::{
+    AdInfo, AdsInfo, BogoItem, ItemView, ProductHistory, ProductWeek, Settings, Snapshot, WatchItem,
+};
 
 #[derive(Debug, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -153,7 +155,7 @@ impl AppStore {
         let mut notes: Vec<(String, String)> = Vec::new();
         for item in &items {
             for watch in watchlist {
-                if matching::matches_item(&watch.tokens, &item.title, &item.brand) {
+                if matching::matches_watch(watch, &item.title, &item.brand) {
                     let key = format!("{}|{}", watch.id, item.id);
                     if guard.state.notified.insert(key) {
                         let prefix = if item.bogo { "BOGO" } else { "In the ad" };
@@ -212,6 +214,116 @@ impl AppStore {
         archive::info(&self.ads_path, &guard.ads, &settings.store_number)
     }
 
+    /// Normalized titles of the current ad, so older card watches can be
+    /// recognized and tightened to their exact product.
+    pub fn titles(&self, store_number: &str) -> HashSet<String> {
+        let guard = self.inner.lock().unwrap();
+        archive::current(&guard.ads, store_number)
+            .map(|record| {
+                record
+                    .items
+                    .iter()
+                    .map(|item| matching::watch_tokens(&item.title).join(" "))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+
+    /// Every product the archive has seen for this store, newest week first.
+    pub fn history(&self, store_number: &str) -> Vec<ProductHistory> {
+        let guard = self.inner.lock().unwrap();
+        let current_end = archive::current(&guard.ads, store_number)
+            .map(|record| record.ad.end_date.clone());
+        let mut records: Vec<&AdRecord> = guard
+            .ads
+            .iter()
+            .filter(|record| record.ad.store_number == store_number)
+            .collect();
+        records.sort_by_key(|record| date_or_epoch(&record.ad.end_date));
+
+        let mut products: HashMap<String, ProductHistory> = HashMap::new();
+        for record in records {
+            for item in &record.items {
+                let key = matching::watch_tokens(&item.title).join(" ");
+                if key.is_empty() {
+                    continue;
+                }
+                let entry = products.entry(key.clone()).or_insert_with(|| ProductHistory {
+                    key,
+                    title: item.title.clone(),
+                    brand: item.brand.clone(),
+                    department: item.department.clone(),
+                    image_url: item.image_url.clone(),
+                    weeks_seen: 0,
+                    in_current: false,
+                    current_deal: String::new(),
+                    current_saving: String::new(),
+                    best_saving: None,
+                    weeks: Vec::new(),
+                });
+                entry.title = item.title.clone();
+                if !item.brand.is_empty() {
+                    entry.brand = item.brand.clone();
+                }
+                if !item.department.is_empty() {
+                    entry.department = item.department.clone();
+                }
+                if !item.image_url.is_empty() {
+                    entry.image_url = item.image_url.clone();
+                }
+
+                if let Some(week) = entry.weeks.first_mut() {
+                    if week.end_date == record.ad.end_date {
+                        // The ad can list one product on several pages; keep
+                        // the strongest offer for that week.
+                        if item.bogo && !week.bogo {
+                            week.deal = item.deal.clone();
+                            week.saving = item.additional_info.clone();
+                            week.bogo = true;
+                        }
+                        continue;
+                    }
+                }
+                entry.weeks.insert(
+                    0,
+                    ProductWeek {
+                        label: record.ad.label.clone(),
+                        end_date: record.ad.end_date.clone(),
+                        deal: item.deal.clone(),
+                        saving: item.additional_info.clone(),
+                        bogo: item.bogo,
+                    },
+                );
+            }
+        }
+
+        let mut list: Vec<ProductHistory> = products.into_values().collect();
+        for product in &mut list {
+            product.weeks_seen = product.weeks.len();
+            if let Some(current) = current_end.as_ref() {
+                if let Some(week) = product.weeks.iter().find(|week| &week.end_date == current) {
+                    product.in_current = true;
+                    product.current_deal = week.deal.clone();
+                    product.current_saving = week.saving.clone();
+                }
+            }
+            product.best_saving = product
+                .weeks
+                .iter()
+                .filter(|week| saving_amount(&week.saving) > 0.0)
+                .max_by(|a, b| saving_amount(&a.saving).total_cmp(&saving_amount(&b.saving)))
+                .map(|week| week.saving.clone());
+        }
+        list.sort_by(|a, b| {
+            b.weeks
+                .first()
+                .map(|week| date_or_epoch(&week.end_date))
+                .cmp(&a.weeks.first().map(|week| date_or_epoch(&week.end_date)))
+                .then_with(|| a.title.to_lowercase().cmp(&b.title.to_lowercase()))
+        });
+        list
+    }
+
     pub fn snapshot(
         &self,
         settings: &Settings,
@@ -230,7 +342,7 @@ impl AppStore {
                 let mut ids = Vec::new();
                 let mut names = Vec::new();
                 for watch in watchlist {
-                    if matching::matches_item(&watch.tokens, &item.title, &item.brand) {
+                    if matching::matches_watch(watch, &item.title, &item.brand) {
                         ids.push(watch.id.clone());
                         names.push(watch.name.clone());
                     }
@@ -285,6 +397,28 @@ fn format_updated(value: &str) -> Option<String> {
 
 fn day_label(date: DateTime<Utc>) -> String {
     format!("{} {}", date.format("%b"), date.day())
+}
+
+fn date_or_epoch(value: &str) -> DateTime<Utc> {
+    DateTime::parse_from_rfc3339(value)
+        .map(|date| date.with_timezone(&Utc))
+        .unwrap_or_else(|_| DateTime::<Utc>::from_timestamp(0, 0).expect("a valid epoch timestamp"))
+}
+
+/// The dollar figure in a line like "SAVE UP TO $9.79".
+fn saving_amount(text: &str) -> f64 {
+    let Some(start) = text.find('$') else {
+        return 0.0;
+    };
+    let mut value = String::new();
+    for ch in text[start + 1..].chars() {
+        if ch.is_ascii_digit() || (ch == '.' && !value.contains('.')) {
+            value.push(ch);
+        } else {
+            break;
+        }
+    }
+    value.parse::<f64>().unwrap_or(0.0)
 }
 
 /// The ad week is the most common end date across the offers.

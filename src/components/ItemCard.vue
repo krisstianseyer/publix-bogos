@@ -5,7 +5,6 @@ import {
   BookmarkPlus,
   ExternalLink,
   ShoppingBag,
-  Sparkles,
 } from "@lucide/vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { addWatch, imageSrc, removeWatch, snapshot } from "../store";
@@ -25,11 +24,13 @@ function onImageError() {
   else imageFailed.value = true;
 }
 const matched = computed(() => props.item.matchedWatchIds.length > 0);
+// Only an exact product entry is toggled from a card; keyword entries are
+// managed from the watchlist.
 const watchedId = computed(() => {
-  const title = props.item.title.trim().toLowerCase();
+  const ids = new Set(props.item.matchedWatchIds);
   return (
     snapshot.value?.watchlist.find(
-      (watch) => watch.name.trim().toLowerCase() === title,
+      (watch) => watch.kind === "product" && ids.has(watch.id),
     )?.id ?? null
   );
 });
@@ -43,7 +44,7 @@ async function toggleWatch() {
   pending.value = true;
   try {
     if (watchedId.value) await removeWatch(watchedId.value);
-    else await addWatch(props.item.title);
+    else await addWatch(props.item.title, "product");
   } catch {
     /* toast already shown */
   } finally {
@@ -90,6 +91,17 @@ async function toggleWatch() {
         <span v-if="item.sneakPeek" class="chip border border-[var(--border)] muted">
           Starts {{ item.startLabel }}
         </span>
+        <span
+          v-if="matched"
+          class="chip min-w-0 max-w-full"
+          :style="{ background: 'var(--accent-soft)', color: 'var(--accent)' }"
+          :title="`Watching: ${item.matchedWatchNames.join(', ')}`"
+        >
+          <BookmarkCheck :size="12" class="shrink-0" />
+          <span class="truncate">
+            Watching: {{ item.matchedWatchNames.join(", ") }}
+          </span>
+        </span>
       </div>
 
       <h3 class="mt-1.5 line-clamp-2 text-[14px] font-semibold leading-snug sm:text-[15px]">
@@ -109,15 +121,7 @@ async function toggleWatch() {
       </p>
 
       <div class="mt-auto flex items-end justify-between gap-2 pt-2">
-        <span
-          v-if="matched"
-          class="inline-flex min-w-0 items-center gap-1.5 text-xs font-medium"
-          :style="{ color: 'var(--accent)' }"
-        >
-          <Sparkles :size="13" class="shrink-0" />
-          <span class="truncate">Watching: {{ item.matchedWatchNames.join(", ") }}</span>
-        </span>
-        <span v-else class="muted min-w-0 truncate text-[11px]">
+        <span class="muted min-w-0 truncate text-[11px]">
           {{ item.additionalInfo || (item.bogo ? "Weekly ad BOGO" : "Weekly ad deal") }}
         </span>
 

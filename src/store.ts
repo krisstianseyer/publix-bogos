@@ -9,6 +9,7 @@ import {
 import { isAndroid } from "./lib/platform";
 import type {
   AdsInfo,
+  ProductHistory,
   Settings,
   Snapshot,
   StoreResult,
@@ -17,6 +18,7 @@ import type {
 
 export const snapshot = ref<Snapshot | null>(null);
 export const adsInfo = ref<AdsInfo | null>(null);
+export const history = ref<ProductHistory[] | null>(null);
 export const booted = ref(false);
 export const busy = ref(false);
 export const tab = ref<Tab>("specials");
@@ -86,6 +88,15 @@ export async function loadAds() {
   adsInfo.value = await invoke<AdsInfo>("get_ads_info");
 }
 
+/** Every product in the saved ad archive, newest week first. */
+export async function loadHistory() {
+  try {
+    history.value = await invoke<ProductHistory[]>("get_history");
+  } catch {
+    history.value = history.value ?? [];
+  }
+}
+
 /** Product images go through the backend, which keeps a copy on disk. */
 export function imageSrc(url: string): string {
   const base = snapshot.value?.imageBase;
@@ -119,9 +130,12 @@ export async function refresh() {
   }
 }
 
-export async function addWatch(name: string) {
+export async function addWatch(
+  name: string,
+  kind: "product" | "keywords" = "keywords",
+) {
   try {
-    snapshot.value = await invoke<Snapshot>("add_watch", { name });
+    snapshot.value = await invoke<Snapshot>("add_watch", { name, kind });
     notify(`Now watching “${name}”`);
   } catch (error) {
     notify(String(error));

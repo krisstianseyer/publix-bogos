@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ClipboardList,
+  ClockFading,
   Settings as SettingsIcon,
   ShoppingBag,
   Sparkles,
@@ -12,6 +13,7 @@ const entries: { id: Tab; label: string; icon: unknown }[] = [
   { id: "specials", label: "Weekly Ad", icon: ShoppingBag },
   { id: "matches", label: "Matches", icon: Sparkles },
   { id: "watchlist", label: "Watchlist", icon: ClipboardList },
+  { id: "history", label: "History", icon: ClockFading },
   { id: "settings", label: "Settings", icon: SettingsIcon },
 ];
 </script>

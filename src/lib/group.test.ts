@@ -5,6 +5,7 @@ import type { BogoItem, WatchItem } from "../types";
 const watch = (id: string, name: string): WatchItem => ({
   id,
   name,
+  kind: "keywords",
   tokens: [name.toLowerCase()],
   createdAt: "",
 });

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {
   ClipboardList,
+  ClockFading,
   Info,
   RefreshCw,
   Settings as SettingsIcon,
@@ -14,6 +15,7 @@ const track: { id: Tab; label: string; icon: unknown }[] = [
   { id: "specials", label: "Weekly Ad", icon: ShoppingBag },
   { id: "matches", label: "Matches", icon: Sparkles },
   { id: "watchlist", label: "Watchlist", icon: ClipboardList },
+  { id: "history", label: "History", icon: ClockFading },
 ];
 </script>
 

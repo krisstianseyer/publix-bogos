@@ -106,9 +106,44 @@ pub struct BogoItem {
 pub struct WatchItem {
     pub id: String,
     pub name: String,
+    /// "product" follows one exact ad card; "keywords" matches any ad item.
+    #[serde(default = "default_watch_kind")]
+    pub kind: String,
     pub tokens: Vec<String>,
     #[serde(default)]
     pub created_at: String,
+}
+
+fn default_watch_kind() -> String {
+    "keywords".into()
+}
+
+/// One saved ad week in which a product appeared.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductWeek {
+    pub label: String,
+    pub end_date: String,
+    pub deal: String,
+    pub saving: String,
+    pub bogo: bool,
+}
+
+/// Everything the archive remembers about one product, newest week first.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProductHistory {
+    pub key: String,
+    pub title: String,
+    pub brand: String,
+    pub department: String,
+    pub image_url: String,
+    pub weeks_seen: usize,
+    pub in_current: bool,
+    pub current_deal: String,
+    pub current_saving: String,
+    pub best_saving: Option<String>,
+    pub weeks: Vec<ProductWeek>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

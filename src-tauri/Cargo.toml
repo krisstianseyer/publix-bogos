@@ -1,6 +1,6 @@
 [package]
 name = "publix-bogos"
-version = "1.6.1"
+version = "1.7.0"
 description = "Weekly Publix BOGO tracker with a watchlist and alerts"
 authors = ["Krisstian"]
 edition = "2024"

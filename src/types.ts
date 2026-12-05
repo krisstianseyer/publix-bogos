@@ -1,5 +1,5 @@
 export type ThemeMode = "system" | "light" | "dark";
-export type Tab = "specials" | "matches" | "watchlist" | "settings";
+export type Tab = "specials" | "matches" | "watchlist" | "history" | "settings";
 export type PurgeMode = "never" | "count" | "days";
 
 export interface Settings {
@@ -44,8 +44,32 @@ export interface BogoItem {
 export interface WatchItem {
   id: string;
   name: string;
+  /** "product" follows one exact ad card; "keywords" matches any ad item. */
+  kind: "product" | "keywords";
   tokens: string[];
   createdAt: string;
+}
+
+export interface ProductWeek {
+  label: string;
+  endDate: string;
+  deal: string;
+  saving: string;
+  bogo: boolean;
+}
+
+export interface ProductHistory {
+  key: string;
+  title: string;
+  brand: string;
+  department: string;
+  imageUrl: string;
+  weeksSeen: number;
+  inCurrent: boolean;
+  currentDeal: string;
+  currentSaving: string;
+  bestSaving: string | null;
+  weeks: ProductWeek[];
 }
 
 export interface AdInfo {

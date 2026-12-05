@@ -7,6 +7,7 @@ import PhoneNav from "./components/PhoneNav.vue";
 import SpecialsView from "./views/SpecialsView.vue";
 import MatchesView from "./views/MatchesView.vue";
 import WatchlistView from "./views/WatchlistView.vue";
+import HistoryView from "./views/HistoryView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import AboutModal from "./components/AboutModal.vue";
 import {
@@ -126,6 +127,7 @@ onBeforeUnmount(() => {
           <SpecialsView v-if="tab === 'specials'" />
           <MatchesView v-else-if="tab === 'matches'" />
           <WatchlistView v-else-if="tab === 'watchlist'" />
+          <HistoryView v-else-if="tab === 'history'" />
           <SettingsView v-else />
         </template>
       </main>

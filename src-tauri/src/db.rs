@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS settings (
 CREATE TABLE IF NOT EXISTS watches (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'keywords',
   tokens TEXT NOT NULL,
   created_at TEXT NOT NULL
 );
@@ -105,7 +106,7 @@ const SETTINGS_UPSERT: &str = "INSERT INTO settings (
         update_interval_hours = excluded.update_interval_hours";
 
 const WATCH_UPSERT: &str =
-    "INSERT OR IGNORE INTO watches (id, name, tokens, created_at) VALUES (?, ?, ?, ?)";
+    "INSERT OR IGNORE INTO watches (id, name, kind, tokens, created_at) VALUES (?, ?, ?, ?, ?)";
 
 fn settings_values(settings: &Settings) -> Vec<Value> {
     vec![
@@ -153,6 +154,7 @@ fn watch_params(watch: &WatchItem) -> Vec<Value> {
     vec![
         Value::Text(watch.id.clone()),
         Value::Text(watch.name.clone()),
+        Value::Text(watch.kind.clone()),
         Value::Text(watch.tokens.join(",")),
         Value::Text(watch.created_at.clone()),
     ]
@@ -248,6 +250,27 @@ impl DbHandle {
         conn.execute_batch(SCHEMA)
             .await
             .map_err(|e| format!("Could not prepare the database: {e}"))?;
+        // Databases created before exact product watches have no kind column.
+        let mut rows = conn
+            .query("PRAGMA table_info(watches)", ())
+            .await
+            .map_err(|e| format!("Could not read the watchlist table: {e}"))?;
+        let mut has_kind = false;
+        while let Some(row) = rows.next().await.map_err(|e| e.to_string())? {
+            let column: String = row.get(1).map_err(|e| e.to_string())?;
+            if column == "kind" {
+                has_kind = true;
+            }
+        }
+        drop(rows);
+        if !has_kind {
+            conn.execute(
+                "ALTER TABLE watches ADD COLUMN kind TEXT NOT NULL DEFAULT 'keywords'",
+                (),
+            )
+            .await
+            .map_err(|e| format!("Could not prepare the database: {e}"))?;
+        }
         Ok(())
     }
 
@@ -303,7 +326,7 @@ impl DbHandle {
 
         let mut rows = conn
             .query(
-                "SELECT id, name, created_at FROM watches ORDER BY created_at",
+                "SELECT id, name, kind, created_at FROM watches ORDER BY created_at",
                 (),
             )
             .await
@@ -311,11 +334,17 @@ impl DbHandle {
         let mut watchlist = Vec::new();
         while let Some(row) = rows.next().await.map_err(|e| e.to_string())? {
             let name: String = row.get(1).map_err(|e| e.to_string())?;
+            let kind: String = row.get(2).map_err(|e| e.to_string())?;
             watchlist.push(WatchItem {
                 id: row.get(0).map_err(|e| e.to_string())?,
                 tokens: crate::matching::watch_tokens(&name),
+                kind: if kind == crate::matching::KIND_PRODUCT {
+                    crate::matching::KIND_PRODUCT.into()
+                } else {
+                    crate::matching::KIND_KEYWORDS.into()
+                },
                 name,
-                created_at: row.get(2).map_err(|e| e.to_string())?,
+                created_at: row.get(3).map_err(|e| e.to_string())?,
             });
         }
         let mut cache = self.cache.lock().unwrap();
@@ -356,6 +385,46 @@ impl DbHandle {
             .await
             .map_err(|e| format!("Could not remove the watch: {e}"))?;
         self.cache.lock().unwrap().watchlist.retain(|w| w.id != id);
+        Ok(())
+    }
+
+    /// Older entries added from a card were stored as keyword watches. If the
+    /// name is an exact ad title, tighten it so it follows that product only.
+    pub async fn upgrade_product_watches(
+        &self,
+        titles: &std::collections::HashSet<String>,
+    ) -> Result<(), String> {
+        let ids: Vec<String> = {
+            let cache = self.cache.lock().unwrap();
+            cache
+                .watchlist
+                .iter()
+                .filter(|watch| watch.kind != crate::matching::KIND_PRODUCT)
+                .filter(|watch| titles.contains(&watch.tokens.join(" ")))
+                .map(|watch| watch.id.clone())
+                .collect()
+        };
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let conn = self.connection().await?;
+        for id in &ids {
+            conn.execute(
+                "UPDATE watches SET kind = ? WHERE id = ?",
+                params_from_iter(vec![
+                    Value::Text(crate::matching::KIND_PRODUCT.into()),
+                    Value::Text(id.clone()),
+                ]),
+            )
+            .await
+            .map_err(|e| format!("Could not update a watch: {e}"))?;
+        }
+        let mut cache = self.cache.lock().unwrap();
+        for watch in cache.watchlist.iter_mut() {
+            if ids.contains(&watch.id) {
+                watch.kind = crate::matching::KIND_PRODUCT.into();
+            }
+        }
         Ok(())
     }
 

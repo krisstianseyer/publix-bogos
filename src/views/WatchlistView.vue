@@ -42,9 +42,9 @@ const matchCounts = computed(() => {
       Watchlist
     </h1>
     <p class="muted mt-1 text-sm">
-      Add products or brands from the weekly ad. Every meaningful word you type
-      must appear in the ad item's name or brand. Entries stay watched until you
-      remove them.
+      Bookmark a product on any ad card to follow that exact product. Type a
+      product or brand here instead and every ad item containing all those words
+      matches. Entries stay watched until you remove them.
     </p>
 
     <form class="mt-6 flex gap-2" @submit.prevent="submit">
@@ -89,6 +89,9 @@ const matchCounts = computed(() => {
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-2">
             <span class="truncate text-sm font-medium">{{ watch.name }}</span>
+            <span class="chip border border-[var(--border)] muted">
+              {{ watch.kind === "product" ? "Exact product" : "Any match" }}
+            </span>
             <span
               v-if="matchCounts.get(watch.id)"
               class="chip"

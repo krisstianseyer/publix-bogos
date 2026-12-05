@@ -46,6 +46,14 @@ fn get_ads_info(state: tauri::State<'_, AppStore>, db: tauri::State<'_, DbHandle
 }
 
 #[tauri::command]
+fn get_history(
+    state: tauri::State<'_, AppStore>,
+    db: tauri::State<'_, DbHandle>,
+) -> Vec<model::ProductHistory> {
+    state.history(&db.settings().store_number)
+}
+
+#[tauri::command]
 fn purge_ads(state: tauri::State<'_, AppStore>, db: tauri::State<'_, DbHandle>) -> AdsInfo {
     state.purge_ads(&db.settings())
 }
@@ -81,23 +89,37 @@ async fn add_watch(
     state: tauri::State<'_, AppStore>,
     db: tauri::State<'_, DbHandle>,
     name: String,
+    kind: Option<String>,
 ) -> Result<Snapshot, String> {
     let name = name.trim().to_string();
     let tokens = matching::watch_tokens(&name);
     if tokens.is_empty() {
         return Err("Enter a product name with at least two letters.".into());
     }
-    if db
+    let kind = if kind.as_deref() == Some(matching::KIND_PRODUCT) {
+        matching::KIND_PRODUCT
+    } else {
+        matching::KIND_KEYWORDS
+    };
+    if let Some(existing) = db
         .watchlist()
-        .iter()
-        .any(|w| w.name.eq_ignore_ascii_case(&name))
+        .into_iter()
+        .find(|w| w.name.eq_ignore_ascii_case(&name))
     {
+        if kind == matching::KIND_PRODUCT && existing.kind != matching::KIND_PRODUCT {
+            // An older keyword entry that is this exact product: tighten it.
+            let titles = std::collections::HashSet::from([existing.tokens.join(" ")]);
+            db.upgrade_product_watches(&titles).await?;
+            state.save_mirror(&db.settings(), &db.watchlist());
+            return Ok(emit_snapshot(&app, &state, &db).await);
+        }
         return Err("That product is already on your watchlist.".into());
     }
     let id = format!("w-{}-{}", chrono::Utc::now().timestamp_millis(), db.watchlist().len());
     db.add_watch(model::WatchItem {
         id,
         name,
+        kind: kind.to_string(),
         tokens,
         created_at: chrono::Utc::now().to_rfc3339(),
     })
@@ -414,6 +436,9 @@ pub fn run() {
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             let db = DbHandle::open(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
+            let titles = store.titles(&db.settings().store_number);
+            tauri::async_runtime::block_on(db.upgrade_product_watches(&titles))
+                .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             store.save_mirror(&db.settings(), &db.watchlist());
             app.manage(store);
             app.manage(db);
@@ -431,6 +456,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             get_snapshot,
             get_ads_info,
+            get_history,
             purge_ads,
             refresh,
             reload_state,

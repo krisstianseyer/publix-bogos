@@ -73,17 +73,17 @@ class BackgroundCheckWorker(
     val fresh = mutableListOf<Pair<String, String>>()
     for (item in items) {
       val haystack = matchTokens("${item.title} ${item.brand}")
+      val titleWords = watchTokens(item.title)
       for (index in 0 until watchlist.length()) {
         val watch = watchlist.optJSONObject(index) ?: continue
-        val tokens = watch.optJSONArray("tokens") ?: continue
-        if (tokens.length() == 0) continue
-        var matched = true
-        for (tokenIndex in 0 until tokens.length()) {
-          if (!haystack.contains(tokens.optString(tokenIndex))) {
-            matched = false
-            break
-          }
-        }
+        val wanted = watch.optJSONArray("tokens") ?: continue
+        val words = (0 until wanted.length()).map { wanted.optString(it) }
+        if (words.isEmpty()) continue
+        // A card watch follows one exact product; a keyword watch matches any
+        // ad item that contains all of its words.
+        val matched =
+          if (watch.optString("kind") == "product") titleWords == words
+          else words.all { haystack.contains(it) }
         if (!matched) continue
         val key = "${watch.optString("id")}|${item.id}"
         if (!notified.add(key)) continue
@@ -245,6 +245,10 @@ class BackgroundCheckWorker(
 
   private fun matchTokens(text: String): Set<String> = tokens(text).toSet()
 
+  /** Watch words skip the filler words that [singular] keeps in titles. */
+  private fun watchTokens(text: String): List<String> =
+    tokens(text).filter { it !in STOP_WORDS }
+
   private fun tokens(text: String): List<String> =
     text.lowercase()
       .split(Regex("[^\\p{L}\\p{N}]+"))
@@ -271,6 +275,9 @@ class BackgroundCheckWorker(
     if (text.length <= max) text else text.take(max - 1) + "…"
 
   companion object {
+    private val STOP_WORDS =
+      setOf("and", "the", "with", "for", "of", "or", "a", "an", "to")
+
     private const val USER_AGENT =
       "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
