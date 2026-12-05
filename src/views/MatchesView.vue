@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { Sparkles } from "@lucide/vue";
 import ItemCard from "../components/ItemCard.vue";
-import { snapshot, tab } from "../store";
+import { goTab, snapshot } from "../store";
 import { groupMatches, totalMatches } from "../lib/group";
 
 const groups = computed(() => {
@@ -41,7 +41,7 @@ const matchTotal = computed(() => totalMatches(groups.value));
       </p>
       <button
         class="btn btn-outline h-9 px-4 text-xs"
-        @click="tab = 'watchlist'"
+        @click="goTab('watchlist')"
       >
         Build my watchlist
       </button>

@@ -8,9 +8,12 @@ import SpecialsView from "./views/SpecialsView.vue";
 import MatchesView from "./views/MatchesView.vue";
 import WatchlistView from "./views/WatchlistView.vue";
 import HistoryView from "./views/HistoryView.vue";
+import ProductDetailView from "./views/ProductDetailView.vue";
 import SettingsView from "./views/SettingsView.vue";
 import AboutModal from "./components/AboutModal.vue";
 import {
+  closeDetail,
+  detail,
   snapshot,
   booted,
   tab,
@@ -123,6 +126,11 @@ onBeforeUnmount(() => {
         <div v-if="!booted" class="grid h-full place-items-center">
           <span class="muted text-sm">Loading…</span>
         </div>
+        <ProductDetailView
+          v-else-if="detail"
+          :product="detail"
+          @close="closeDetail"
+        />
         <template v-else>
           <SpecialsView v-if="tab === 'specials'" />
           <MatchesView v-else-if="tab === 'matches'" />

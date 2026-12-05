@@ -6,7 +6,7 @@ import {
   ShoppingBag,
   Sparkles,
 } from "@lucide/vue";
-import { snapshot, tab } from "../store";
+import { goTab, snapshot, tab } from "../store";
 import type { Tab } from "../types";
 
 const entries: { id: Tab; label: string; icon: unknown }[] = [
@@ -30,7 +30,7 @@ const entries: { id: Tab; label: string; icon: unknown }[] = [
       :class="tab === entry.id ? 'font-semibold' : 'muted'"
       :style="tab === entry.id ? { color: 'var(--accent)' } : undefined"
       :aria-current="tab === entry.id ? 'page' : undefined"
-      @click="tab = entry.id"
+      @click="goTab(entry.id)"
     >
       <component :is="entry.icon" :size="21" :stroke-width="1.7" />
       <span>{{ entry.label }}</span>

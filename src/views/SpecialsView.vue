@@ -2,7 +2,7 @@
 import { computed, ref } from "vue";
 import { RefreshCw, Search, ShoppingBag } from "@lucide/vue";
 import ItemCard from "../components/ItemCard.vue";
-import { busy, refresh, snapshot, tab } from "../store";
+import { busy, goTab, refresh, snapshot } from "../store";
 
 const query = ref("");
 const matchesOnly = ref(false);
@@ -107,7 +107,7 @@ const stats = computed(() => [
         Tap the bookmark on any ad product to watch it every week — entries stay
         until you remove them.
       </span>
-      <button class="btn btn-outline h-8 px-3 text-xs" @click="tab = 'watchlist'">
+      <button class="btn btn-outline h-8 px-3 text-xs" @click="goTab('watchlist')">
         Open watchlist
       </button>
     </div>

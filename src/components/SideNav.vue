@@ -8,7 +8,7 @@ import {
   ShoppingBag,
   Sparkles,
 } from "@lucide/vue";
-import { aboutOpen, busy, refresh, snapshot, tab } from "../store";
+import { aboutOpen, busy, goTab, refresh, snapshot, tab } from "../store";
 import type { Tab } from "../types";
 
 const track: { id: Tab; label: string; icon: unknown }[] = [
@@ -47,7 +47,7 @@ const track: { id: Tab; label: string; icon: unknown }[] = [
             ? 'bg-[var(--hover)] font-semibold'
             : 'hover:bg-[var(--hover)]'
         "
-        @click="tab = entry.id"
+        @click="goTab(entry.id)"
       >
         <component :is="entry.icon" :size="19" :stroke-width="1.7" />
         <span class="flex-1 text-left">{{ entry.label }}</span>
@@ -73,7 +73,7 @@ const track: { id: Tab; label: string; icon: unknown }[] = [
             ? 'bg-[var(--hover)] font-semibold'
             : 'hover:bg-[var(--hover)]'
         "
-        @click="tab = 'settings'"
+        @click="goTab('settings')"
       >
         <SettingsIcon :size="19" :stroke-width="1.7" />
         <span class="flex-1 text-left">Settings</span>

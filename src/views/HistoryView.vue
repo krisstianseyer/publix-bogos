@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
-import { ClockFading, RefreshCw, Search, ShoppingBag } from "@lucide/vue";
+import { ClockFading, ChevronRight, RefreshCw, Search, ShoppingBag } from "@lucide/vue";
 import {
   busy,
   history,
   imageSrc,
   loadHistory,
+  openProduct,
   refresh,
   snapshot,
 } from "../store";
@@ -57,6 +58,13 @@ function bestAmount(product: ProductHistory): string {
   if (!product.bestSaving) return "";
   const amount = product.bestSaving.match(/\$[\d.,]+/);
   return amount ? `Best ${amount[0]}` : "";
+}
+
+/** One line from the newest saved week, so a row still hints at its offer. */
+function latest(product: ProductHistory): string {
+  const week = product.weeks[0];
+  if (!week) return "No saved week yet";
+  return [week.label, week.deal, week.saving].filter(Boolean).join(" · ");
 }
 
 async function runRefresh() {
@@ -137,7 +145,15 @@ async function runRefresh() {
     </div>
 
     <div v-if="rows.length" class="mt-4 flex flex-col gap-3">
-      <article v-for="product in rows" :key="product.key" class="card flex gap-3 p-3">
+      <article
+        v-for="product in rows"
+        :key="product.key"
+        class="card flex cursor-pointer gap-3 p-3 transition-colors duration-100 hover:border-[var(--muted)]"
+        tabindex="0"
+        :title="`See the history of ${product.title}`"
+        @click="openProduct(product)"
+        @keydown.enter="openProduct(product)"
+      >
         <div
           class="grid h-[56px] w-[56px] shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--shell)] sm:h-[64px] sm:w-[64px]"
         >
@@ -177,29 +193,19 @@ async function runRefresh() {
           <p v-if="meta(product)" class="muted mt-0.5 truncate text-xs">
             {{ meta(product) }}
           </p>
-          <div class="mt-1.5 flex flex-wrap items-center gap-1">
-            <span
-              v-for="week in product.weeks.slice(0, 4)"
-              :key="week.endDate"
-              class="rounded-md border border-[var(--border)] px-1.5 py-0.5 text-[10px]"
-            >
-              <span class="muted">{{ week.label }}</span>
-              · {{ week.deal }}
-              <template v-if="week.saving"> · {{ week.saving }}</template>
-            </span>
-            <span v-if="product.weeks.length > 4" class="muted text-[10px]">
-              +{{ product.weeks.length - 4 }} earlier
-            </span>
-          </div>
+          <p class="muted mt-1 truncate text-[11px]">{{ latest(product) }}</p>
         </div>
 
-        <div class="shrink-0 text-right">
-          <p class="muted text-[10px] font-medium uppercase tracking-wider">
-            {{ product.weeksSeen === 1 ? "Week" : "Weeks" }}
-          </p>
-          <p class="text-[17px] font-semibold leading-tight">
-            {{ product.weeksSeen }}
-          </p>
+        <div class="flex shrink-0 items-center gap-1">
+          <div class="text-right">
+            <p class="muted text-[10px] font-medium uppercase tracking-wider">
+              {{ product.weeksSeen === 1 ? "Week" : "Weeks" }}
+            </p>
+            <p class="text-[17px] font-semibold leading-tight">
+              {{ product.weeksSeen }}
+            </p>
+          </div>
+          <ChevronRight :size="16" class="muted" />
         </div>
       </article>
     </div>

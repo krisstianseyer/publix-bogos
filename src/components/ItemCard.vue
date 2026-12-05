@@ -7,7 +7,13 @@ import {
   ShoppingBag,
 } from "@lucide/vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { addWatch, imageSrc, removeWatch, snapshot } from "../store";
+import {
+  addWatch,
+  imageSrc,
+  openItemHistory,
+  removeWatch,
+  snapshot,
+} from "../store";
 import type { BogoItem } from "../types";
 
 const props = defineProps<{ item: BogoItem }>();
@@ -51,13 +57,21 @@ async function toggleWatch() {
     pending.value = false;
   }
 }
+
+function openHistory() {
+  void openItemHistory(props.item);
+}
 </script>
 
 <template>
   <article
-    class="card flex gap-3 p-3 transition-colors duration-100 sm:gap-4 sm:p-4"
+    class="card flex cursor-pointer gap-3 p-3 transition-colors duration-100 sm:gap-4 sm:p-4"
     :class="matched ? 'ring-1' : 'hover:border-[var(--muted)]'"
     :style="matched ? { '--tw-ring-color': 'var(--accent)' } : undefined"
+    tabindex="0"
+    :title="`See the history of ${item.title}`"
+    @click="openHistory"
+    @keydown.enter.self="openHistory"
   >
     <div
       class="grid h-[76px] w-[76px] shrink-0 sm:h-[92px] sm:w-[92px] place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--shell)]"
@@ -141,7 +155,7 @@ async function toggleWatch() {
                 : `Watch ${item.title} every week`
             "
             :aria-pressed="!!watchedId"
-            @click="toggleWatch"
+            @click.stop="toggleWatch"
           >
             <BookmarkCheck v-if="watchedId" :size="14" />
             <BookmarkPlus v-else :size="14" />
@@ -149,7 +163,7 @@ async function toggleWatch() {
           <button
             class="grid h-10 w-10 shrink-0 place-items-center rounded-md text-[var(--muted)] sm:h-7 sm:w-7 transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]"
             title="Open the Publix weekly ad"
-            @click="openUrl('https://www.publix.com/savings/weekly-ad')"
+            @click.stop="openUrl('https://www.publix.com/savings/weekly-ad')"
           >
             <ExternalLink :size="14" />
           </button>

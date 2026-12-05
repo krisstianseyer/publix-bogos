@@ -7,8 +7,10 @@ import {
   requestPermission,
 } from "@tauri-apps/plugin-notification";
 import { isAndroid } from "./lib/platform";
+import { productKey } from "./lib/tokens";
 import type {
   AdsInfo,
+  BogoItem,
   ProductHistory,
   Settings,
   Snapshot,
@@ -19,6 +21,8 @@ import type {
 export const snapshot = ref<Snapshot | null>(null);
 export const adsInfo = ref<AdsInfo | null>(null);
 export const history = ref<ProductHistory[] | null>(null);
+/** The product whose history page is open, if any. */
+export const detail = ref<ProductHistory | null>(null);
 export const booted = ref(false);
 export const busy = ref(false);
 export const tab = ref<Tab>("specials");
@@ -95,6 +99,56 @@ export async function loadHistory() {
   } catch {
     history.value = history.value ?? [];
   }
+}
+
+/** Switch tabs and leave any open product page behind. */
+export function goTab(next: Tab) {
+  detail.value = null;
+  tab.value = next;
+}
+
+export function closeDetail() {
+  detail.value = null;
+}
+
+/** Open the history page for an archived product. */
+export function openProduct(product: ProductHistory) {
+  detail.value = product;
+}
+
+/**
+ * Open the history page for an ad card. The archive entry is looked up by the
+ * same word rules the backend uses; if the ad has not been archived yet the
+ * card's own week stands in.
+ */
+export async function openItemHistory(item: BogoItem) {
+  await loadHistory();
+  const key = productKey(item.title);
+  const archived = (history.value ?? []).find((product) => product.key === key);
+  if (archived) {
+    detail.value = archived;
+    return;
+  }
+  const week = {
+    label: snapshot.value?.ad?.label ?? "This week",
+    endDate: item.endDate,
+    deal: item.deal,
+    saving: item.additionalInfo,
+    bogo: item.bogo,
+  };
+  detail.value = {
+    key,
+    title: item.title,
+    brand: item.brand,
+    department: item.department,
+    imageUrl: item.imageUrl,
+    weeksSeen: 1,
+    inCurrent: true,
+    currentDeal: item.deal,
+    currentSaving: item.additionalInfo,
+    bestSaving: item.additionalInfo || null,
+    weeks: [week],
+  };
 }
 
 /** Product images go through the backend, which keeps a copy on disk. */
