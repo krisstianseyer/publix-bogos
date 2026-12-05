@@ -1,0 +1,3 @@
+69f3c4e0392ea274b04b0e587d9c04e57169dc21ed745966ba397d264cd1f0f4  Publix BOGOs_1.7.1_universal.apk
+6aacea447f1a42d50dcaa16b6961bc92ee3617062b102d4fea589df990539af6  Publix BOGOs_1.7.1_x64-portable.exe
+254e2ce4021e0758aedf06241c4184f1914d9ef0b558d786f8cb88643c671f0a  Publix BOGOs_1.7.1_x64-setup.exe

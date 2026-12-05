@@ -1,0 +1,11 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcFdxSG9TTlgrbmRpcU55QVN3NXJEVkFKUExJcnVEY0J6ZmJPMmVHODgxeDhhdWsxUHo5OWllVmsrZ09yVlkzQkpnNkJBY2Jxb2UvZU05TDEySmRRcUpBOWhVb1krSWdFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NDk2NzYyCWZpbGU6UHVibGl4IEJPR09zXzEuNy4xX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjcuMQpCK0hoRkZ3cWVNMlhVbWpNWmJ3cVoyZGQwOFMzQlhCUldhcEl4Yk5XbEJIQzFMTVdQQlZSdUZMOHNSdFdtaTh5RTd0T1JVc0NMQk93VVFpZ2g2SDJBZz09Cg==",
+      "url": "https://github.com/krisstianseyer/publix-bogos/releases/download/v1.7.1/Publix.BOGOs_1.7.1_x64-setup.exe"
+    }
+  },
+  "pub_date": "2026-12-05T18:52:51Z",
+  "notes": "Keeps the History list neutral: no accent border or accent marker on each product.",
+  "version": "1.7.1"
+}

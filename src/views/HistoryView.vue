@@ -162,8 +162,7 @@ async function runRefresh() {
             </h3>
             <span
               v-if="product.inCurrent"
-              class="chip shrink-0"
-              :style="{ background: 'var(--accent-soft)', color: 'var(--accent)' }"
+              class="chip shrink-0 border border-[var(--border)] muted"
             >
               In this week's ad
             </span>
