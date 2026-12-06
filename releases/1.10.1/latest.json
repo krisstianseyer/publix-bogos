@@ -1,0 +1,11 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcFdxSG9TTlgrblVBUG5UNlBpS21oSE9wVURpczBFMW5QSjlTbnVYWHZuYmRLc2VGdERneWQyNjBvVGlhOEZPbnFtcVRSYWtGVWhjQjVQQXdyRVlnRktReEJUVytIOHdJPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTQ1NDI5CWZpbGU6UHVibGl4IEJPR09zXzEuMTAuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xMC4xCm14VE5LSUNDZjNHelBnbXZHYmVNL1ZkbEdtaTBUR0Y1cUJwVXpzUmpuakZtWklNZ2MyOTRSRFk1R1RqQTVMODFPa3Q3MWl6RmlsUk5pR3hHN3h3M0R3PT0K",
+      "url": "https://github.com/krisstianseyer/publix-bogos/releases/download/v1.10.1/Publix.BOGOs_1.10.1_x64-setup.exe"
+    }
+  },
+  "pub_date": "2026-12-06T08:23:54Z",
+  "notes": "Watchlist cards now show the product image, falling back to the image saved in the ad archive when the product is not in the current ad.",
+  "version": "1.10.1"
+}

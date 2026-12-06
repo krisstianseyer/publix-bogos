@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import {
   Bookmark,
   BookmarkCheck,
@@ -7,10 +7,23 @@ import {
   Plus,
   Trash2,
 } from "@lucide/vue";
-import { addWatch, removeWatch, snapshot } from "../store";
+import {
+  addWatch,
+  history,
+  imageSrc,
+  loadHistory,
+  removeWatch,
+  snapshot,
+} from "../store";
+import { productKey } from "../lib/tokens";
 
 const name = ref("");
 const submitting = ref(false);
+const imageFailed = ref(new Set<string>());
+
+onMounted(loadHistory);
+watch(() => snapshot.value?.lastChecked, loadHistory);
+watch(() => snapshot.value?.settings.storeNumber, loadHistory);
 
 async function submit() {
   const value = name.value.trim();
@@ -35,6 +48,32 @@ const matchCounts = computed(() => {
   }
   return counts;
 });
+
+/** Image for each watch: this week's matching card, else the saved archive. */
+const watchImages = computed(() => {
+  const images = new Map<string, string>();
+  const items = snapshot.value?.items ?? [];
+  const archive = history.value ?? [];
+  for (const watch of snapshot.value?.watchlist ?? []) {
+    const current = items.find(
+      (item) => item.imageUrl && item.matchedWatchIds.includes(watch.id),
+    );
+    const archived = archive.find(
+      (product) => product.imageUrl && product.key === productKey(watch.name),
+    );
+    const url = current?.imageUrl || archived?.imageUrl;
+    if (url) images.set(watch.id, url);
+  }
+  return images;
+});
+
+function imageFor(id: string): string {
+  return imageSrc(watchImages.value.get(id) ?? "");
+}
+
+function imageError(id: string) {
+  imageFailed.value.add(id);
+}
 
 const cardGrid = computed(() =>
   snapshot.value?.settings.adColumns === 3
@@ -99,9 +138,9 @@ const cardGrid = computed(() =>
         class="card flex gap-3 p-3 sm:p-4"
       >
         <div
-          class="grid h-[60px] w-[60px] shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--shell)]"
+          class="grid h-[60px] w-[60px] shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--shell)]"
           :style="
-            matchCounts.get(watch.id)
+            !watchImages.has(watch.id) && matchCounts.get(watch.id)
               ? {
                   background: 'var(--accent-soft)',
                   borderColor: 'transparent',
@@ -110,8 +149,16 @@ const cardGrid = computed(() =>
               : undefined
           "
         >
+          <img
+            v-if="watchImages.has(watch.id) && !imageFailed.has(watch.id)"
+            :src="imageFor(watch.id)"
+            :alt="watch.name"
+            class="h-full w-full object-contain p-1"
+            loading="lazy"
+            @error="imageError(watch.id)"
+          />
           <BookmarkCheck
-            v-if="matchCounts.get(watch.id)"
+            v-else-if="matchCounts.get(watch.id)"
             :size="24"
             :stroke-width="1.6"
           />
