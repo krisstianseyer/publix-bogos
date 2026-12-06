@@ -7,6 +7,7 @@ import {
   Database,
   Download,
   Info,
+  LayoutGrid,
   MapPin,
   Palette,
   RefreshCw,
@@ -43,7 +44,13 @@ import {
   testDatabase,
   testNotification,
 } from "../store";
-import type { PurgeMode, Settings, StoreResult, ThemeMode } from "../types";
+import type {
+  AdDisplay,
+  PurgeMode,
+  Settings,
+  StoreResult,
+  ThemeMode,
+} from "../types";
 
 const settings = computed(() => snapshot.value?.settings);
 const storeNumber = ref(settings.value?.storeNumber ?? "");
@@ -120,6 +127,14 @@ const themes: { id: ThemeMode; label: string }[] = [
   { id: "light", label: "Light" },
   { id: "dark", label: "Dark" },
 ];
+
+const displays: { id: AdDisplay; label: string }[] = [
+  { id: "cards", label: "Cards" },
+  { id: "table", label: "Table" },
+  { id: "list", label: "List" },
+];
+
+const columnOptions: (2 | 3)[] = [2, 3];
 
 const accents = [
   "auto",
@@ -338,6 +353,70 @@ async function useLocalDatabase() {
           <span class="muted text-xs"
             >Last checked {{ snapshot?.lastCheckedLabel }}</span
           >
+        </div>
+      </section>
+
+      <!-- Weekly ad layout -->
+      <section class="card p-4 sm:p-5">
+        <div class="flex items-center gap-2">
+          <LayoutGrid :size="17" :stroke-width="1.7" />
+          <h2 class="text-[15px] font-semibold">Weekly ad layout</h2>
+        </div>
+
+        <div class="mt-4 flex flex-col gap-4">
+          <div>
+            <p class="text-xs font-medium">Display type</p>
+            <div class="mt-1.5 inline-flex rounded-lg border border-[var(--border)] p-0.5">
+              <button
+                v-for="option in displays"
+                :key="option.id"
+                class="rounded-md px-3 py-1.5 text-xs transition-colors"
+                :class="
+                  settings.adDisplay === option.id
+                    ? 'font-semibold'
+                    : 'muted hover:text-[var(--text)]'
+                "
+                :style="
+                  settings.adDisplay === option.id
+                    ? { background: 'var(--hover)' }
+                    : undefined
+                "
+                @click="update({ adDisplay: option.id })"
+              >
+                {{ option.label }}
+              </button>
+            </div>
+            <p class="muted mt-1 text-[11px]">
+              How ad products are laid out on the Weekly Ad page.
+            </p>
+          </div>
+
+          <div>
+            <p class="text-xs font-medium">Card columns</p>
+            <div class="mt-1.5 inline-flex rounded-lg border border-[var(--border)] p-0.5">
+              <button
+                v-for="count in columnOptions"
+                :key="count"
+                class="rounded-md px-3 py-1.5 text-xs transition-colors"
+                :class="
+                  (settings.adColumns ?? 2) === count
+                    ? 'font-semibold'
+                    : 'muted hover:text-[var(--text)]'
+                "
+                :style="
+                  (settings.adColumns ?? 2) === count
+                    ? { background: 'var(--hover)' }
+                    : undefined
+                "
+                @click="update({ adColumns: count })"
+              >
+                {{ count }} columns
+              </button>
+            </div>
+            <p class="muted mt-1 text-[11px]">
+              Used by card layouts on the Weekly Ad and Watchlist pages.
+            </p>
+          </div>
         </div>
       </section>
 

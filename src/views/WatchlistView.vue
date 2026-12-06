@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { ClipboardList, Plus, Trash2 } from "@lucide/vue";
+import {
+  Bookmark,
+  BookmarkCheck,
+  ClipboardList,
+  Plus,
+  Trash2,
+} from "@lucide/vue";
 import { addWatch, removeWatch, snapshot } from "../store";
 
 const name = ref("");
@@ -29,6 +35,12 @@ const matchCounts = computed(() => {
   }
   return counts;
 });
+
+const cardGrid = computed(() =>
+  snapshot.value?.settings.adColumns === 3
+    ? "grid-cols-1 lg:grid-cols-3"
+    : "grid-cols-1 lg:grid-cols-2",
+);
 </script>
 
 <template>
@@ -80,18 +92,55 @@ const matchCounts = computed(() => {
       </p>
     </div>
 
-    <div v-else class="mt-6 flex flex-col gap-2">
-      <div
+    <div v-else class="mt-6 grid gap-3" :class="cardGrid">
+      <article
         v-for="watch in snapshot.watchlist"
         :key="watch.id"
-        class="card flex items-center gap-3 px-4 py-3"
+        class="card flex gap-3 p-3 sm:p-4"
       >
-        <div class="min-w-0 flex-1">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="truncate text-sm font-medium">{{ watch.name }}</span>
-            <span class="chip border border-[var(--border)] muted">
-              {{ watch.kind === "product" ? "Exact product" : "Any match" }}
-            </span>
+        <div
+          class="grid h-[60px] w-[60px] shrink-0 place-items-center rounded-lg border border-[var(--border)] bg-[var(--shell)]"
+          :style="
+            matchCounts.get(watch.id)
+              ? {
+                  background: 'var(--accent-soft)',
+                  borderColor: 'transparent',
+                  color: 'var(--accent)',
+                }
+              : undefined
+          "
+        >
+          <BookmarkCheck
+            v-if="matchCounts.get(watch.id)"
+            :size="24"
+            :stroke-width="1.6"
+          />
+          <Bookmark v-else :size="24" :stroke-width="1.6" class="muted" />
+        </div>
+
+        <div class="flex min-w-0 flex-1 flex-col">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <span class="chip border border-[var(--border)] muted">
+                {{ watch.kind === "product" ? "Exact product" : "Any match" }}
+              </span>
+              <h3
+                class="mt-1.5 truncate text-[14px] font-semibold leading-snug sm:text-[15px]"
+                :title="watch.name"
+              >
+                {{ watch.name }}
+              </h3>
+            </div>
+            <button
+              class="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-red-400"
+              title="Remove from watchlist"
+              @click="removeWatch(watch.id)"
+            >
+              <Trash2 :size="15" />
+            </button>
+          </div>
+
+          <div class="mt-1.5">
             <span
               v-if="matchCounts.get(watch.id)"
               class="chip"
@@ -102,9 +151,12 @@ const matchCounts = computed(() => {
             >
               {{ matchCounts.get(watch.id) }} in ad now
             </span>
-            <span v-else class="muted text-[11px]">Not in this week's ad</span>
+            <span v-else class="muted text-[11px]">
+              Not in this week's ad
+            </span>
           </div>
-          <div class="mt-1 flex flex-wrap gap-1">
+
+          <div class="mt-auto flex flex-wrap gap-1 pt-2.5">
             <span
               v-for="token in watch.tokens"
               :key="token"
@@ -114,14 +166,7 @@ const matchCounts = computed(() => {
             </span>
           </div>
         </div>
-        <button
-          class="grid h-8 w-8 shrink-0 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-red-400"
-          title="Remove from watchlist"
-          @click="removeWatch(watch.id)"
-        >
-          <Trash2 :size="15" />
-        </button>
-      </div>
+      </article>
     </div>
   </div>
 </template>

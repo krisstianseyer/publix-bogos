@@ -1,6 +1,7 @@
 export type ThemeMode = "system" | "light" | "dark";
 export type Tab = "specials" | "matches" | "watchlist" | "history" | "settings";
 export type PurgeMode = "never" | "count" | "days";
+export type AdDisplay = "cards" | "table" | "list";
 
 export interface Settings {
   storeNumber: string;
@@ -18,6 +19,8 @@ export interface Settings {
   purgeAfterDays: number;
   autoUpdate: boolean;
   updateIntervalHours: number;
+  adDisplay: AdDisplay;
+  adColumns: 2 | 3;
 }
 
 export interface BogoItem {

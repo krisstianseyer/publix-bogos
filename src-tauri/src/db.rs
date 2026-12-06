@@ -68,7 +68,9 @@ CREATE TABLE IF NOT EXISTS settings (
   purge_keep_ads INTEGER NOT NULL,
   purge_after_days INTEGER NOT NULL,
   auto_update INTEGER NOT NULL,
-  update_interval_hours INTEGER NOT NULL
+  update_interval_hours INTEGER NOT NULL,
+  ad_display TEXT NOT NULL DEFAULT 'cards',
+  ad_columns INTEGER NOT NULL DEFAULT 2
 );
 CREATE TABLE IF NOT EXISTS watches (
   id TEXT PRIMARY KEY,
@@ -81,13 +83,15 @@ CREATE TABLE IF NOT EXISTS watches (
 
 const SETTINGS_COLUMNS: &str = "SELECT store_number, check_interval_hours, notifications_enabled, \
      close_to_tray, auto_check, theme, accent, font_family, font_size, zoom, purge_mode, \
-     purge_keep_ads, purge_after_days, auto_update, update_interval_hours FROM settings WHERE id = 1";
+     purge_keep_ads, purge_after_days, auto_update, update_interval_hours, \
+     ad_display, ad_columns FROM settings WHERE id = 1";
 
 const SETTINGS_UPSERT: &str = "INSERT INTO settings (
         id, store_number, check_interval_hours, notifications_enabled, close_to_tray,
         auto_check, theme, accent, font_family, font_size, zoom, purge_mode,
-        purge_keep_ads, purge_after_days, auto_update, update_interval_hours
-     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        purge_keep_ads, purge_after_days, auto_update, update_interval_hours,
+        ad_display, ad_columns
+     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
         store_number = excluded.store_number,
         check_interval_hours = excluded.check_interval_hours,
@@ -103,7 +107,9 @@ const SETTINGS_UPSERT: &str = "INSERT INTO settings (
         purge_keep_ads = excluded.purge_keep_ads,
         purge_after_days = excluded.purge_after_days,
         auto_update = excluded.auto_update,
-        update_interval_hours = excluded.update_interval_hours";
+        update_interval_hours = excluded.update_interval_hours,
+        ad_display = excluded.ad_display,
+        ad_columns = excluded.ad_columns";
 
 const WATCH_UPSERT: &str =
     "INSERT OR IGNORE INTO watches (id, name, kind, tokens, created_at) VALUES (?, ?, ?, ?, ?)";
@@ -125,6 +131,8 @@ fn settings_values(settings: &Settings) -> Vec<Value> {
         Value::Integer(settings.purge_after_days as i64),
         Value::Integer(settings.auto_update as i64),
         Value::Integer(settings.update_interval_hours as i64),
+        Value::Text(settings.ad_display.clone()),
+        Value::Integer(settings.ad_columns as i64),
     ]
 }
 
@@ -147,6 +155,8 @@ fn row_to_settings(row: &libsql::Row) -> Result<Settings, String> {
         purge_after_days: number(12)? as u32,
         auto_update: number(13)? != 0,
         update_interval_hours: number(14)? as u32,
+        ad_display: text(15)?,
+        ad_columns: number(16)? as u32,
     })
 }
 
@@ -266,6 +276,38 @@ impl DbHandle {
         if !has_kind {
             conn.execute(
                 "ALTER TABLE watches ADD COLUMN kind TEXT NOT NULL DEFAULT 'keywords'",
+                (),
+            )
+            .await
+            .map_err(|e| format!("Could not prepare the database: {e}"))?;
+        }
+        // Settings gained the weekly ad layout after the first release.
+        let mut rows = conn
+            .query("PRAGMA table_info(settings)", ())
+            .await
+            .map_err(|e| format!("Could not read the settings table: {e}"))?;
+        let mut has_ad_display = false;
+        let mut has_ad_columns = false;
+        while let Some(row) = rows.next().await.map_err(|e| e.to_string())? {
+            let column: String = row.get(1).map_err(|e| e.to_string())?;
+            if column == "ad_display" {
+                has_ad_display = true;
+            } else if column == "ad_columns" {
+                has_ad_columns = true;
+            }
+        }
+        drop(rows);
+        if !has_ad_display {
+            conn.execute(
+                "ALTER TABLE settings ADD COLUMN ad_display TEXT NOT NULL DEFAULT 'cards'",
+                (),
+            )
+            .await
+            .map_err(|e| format!("Could not prepare the database: {e}"))?;
+        }
+        if !has_ad_columns {
+            conn.execute(
+                "ALTER TABLE settings ADD COLUMN ad_columns INTEGER NOT NULL DEFAULT 2",
                 (),
             )
             .await

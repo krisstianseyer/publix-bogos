@@ -1,15 +1,42 @@
 <script setup lang="ts">
 import { computed, ref } from "vue";
-import { RefreshCw, Search, ShoppingBag } from "@lucide/vue";
+import {
+  BookmarkCheck,
+  BookmarkPlus,
+  ExternalLink,
+  RefreshCw,
+  Search,
+  ShoppingBag,
+} from "@lucide/vue";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import ItemCard from "../components/ItemCard.vue";
-import { busy, goTab, refresh, snapshot } from "../store";
+import {
+  addWatch,
+  busy,
+  goTab,
+  imageSrc,
+  openItemHistory,
+  refresh,
+  removeWatch,
+  snapshot,
+} from "../store";
+import type { BogoItem } from "../types";
 
 const query = ref("");
 const matchesOnly = ref(false);
 const includeCoupons = ref(true);
+const imageFailed = ref(new Set<string>());
+const watchPending = ref<string | null>(null);
 
 const items = computed(() => snapshot.value?.items ?? []);
 const bogoCount = computed(() => items.value.filter((item) => item.bogo).length);
+const display = computed(() => snapshot.value?.settings.adDisplay ?? "cards");
+const columns = computed(() => snapshot.value?.settings.adColumns ?? 2);
+const cardGrid = computed(() =>
+  columns.value === 3
+    ? "grid-cols-1 lg:grid-cols-3"
+    : "grid-cols-1 lg:grid-cols-2",
+);
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
@@ -38,6 +65,38 @@ const stats = computed(() => [
   { label: "Watching", value: snapshot.value?.watchlist.length ?? 0 },
   { label: "Last check", value: snapshot.value?.lastCheckedLabel ?? "—" },
 ]);
+
+function dates(item: BogoItem): string {
+  if (!item.startLabel && !item.endLabel) return "";
+  return `${item.startLabel} – ${item.endLabel}`;
+}
+
+function watchedIdFor(item: BogoItem): string | null {
+  const ids = new Set(item.matchedWatchIds);
+  return (
+    snapshot.value?.watchlist.find(
+      (watch) => watch.kind === "product" && ids.has(watch.id),
+    )?.id ?? null
+  );
+}
+
+async function toggleWatch(item: BogoItem) {
+  if (watchPending.value) return;
+  watchPending.value = item.id;
+  try {
+    const id = watchedIdFor(item);
+    if (id) await removeWatch(id);
+    else await addWatch(item.title, "product");
+  } catch {
+    /* toast already shown */
+  } finally {
+    watchPending.value = null;
+  }
+}
+
+function openHistory(item: BogoItem) {
+  void openItemHistory(item);
+}
 </script>
 
 <template>
@@ -158,15 +217,219 @@ const stats = computed(() => [
       </button>
     </div>
 
+    <!-- Cards -->
     <div
-      v-if="filtered.length"
-      class="mt-4 grid grid-cols-1 gap-3 lg:grid-cols-2"
+      v-if="filtered.length && display === 'cards'"
+      class="mt-4 grid gap-3"
+      :class="cardGrid"
     >
       <ItemCard v-for="item in filtered" :key="item.id" :item="item" />
     </div>
 
+    <!-- Table -->
     <div
-      v-else
+      v-else-if="filtered.length && display === 'table'"
+      class="card mt-4 overflow-x-auto"
+    >
+      <table class="w-full min-w-[620px] table-fixed border-collapse text-left text-sm">
+        <thead>
+          <tr class="muted text-[11px] font-medium uppercase tracking-wider">
+            <th class="px-4 py-2.5 font-medium">Product</th>
+            <th class="w-[132px] px-3 py-2.5 font-medium">Deal</th>
+            <th class="w-[108px] px-3 py-2.5 font-medium">Dates</th>
+            <th class="w-[96px] px-3 py-2.5 text-right font-medium">Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr
+            v-for="item in filtered"
+            :key="item.id"
+            class="cursor-pointer border-t border-[var(--border)] transition-colors hover:bg-[var(--hover)]"
+            :title="`See the history of ${item.title}`"
+            @click="openHistory(item)"
+          >
+            <td class="px-4 py-2.5">
+              <div class="flex items-center gap-3">
+                <div
+                  class="grid h-11 w-11 shrink-0 place-items-center overflow-hidden rounded-md border border-[var(--border)] bg-[var(--shell)]"
+                >
+                  <img
+                    v-if="item.imageUrl && !imageFailed.has(item.id)"
+                    :src="imageSrc(item.imageUrl)"
+                    :alt="item.title"
+                    class="h-full w-full object-contain p-1"
+                    loading="lazy"
+                    @error="imageFailed.add(item.id)"
+                  />
+                  <ShoppingBag
+                    v-else
+                    :size="18"
+                    class="muted"
+                    :stroke-width="1.4"
+                  />
+                </div>
+                <div class="min-w-0">
+                  <p class="line-clamp-2 text-[13px] font-medium leading-snug">
+                    {{ item.title }}
+                  </p>
+                  <p class="muted truncate text-[11px]">
+                    {{
+                      [item.brand, item.department].filter(Boolean).join(" · ") ||
+                      item.description
+                    }}
+                  </p>
+                </div>
+              </div>
+            </td>
+            <td class="whitespace-nowrap px-3 py-2.5">
+              <span
+                class="chip"
+                :style="
+                  item.bogo
+                    ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                    : { border: '1px solid var(--border)', fontWeight: 600 }
+                "
+              >
+                {{ item.deal }}
+              </span>
+            </td>
+            <td class="muted whitespace-nowrap px-3 py-2.5 text-xs">
+              {{ dates(item) || "—" }}
+            </td>
+            <td class="px-3 py-2.5">
+              <div class="flex items-center justify-end gap-1">
+                <button
+                  class="grid h-8 w-8 place-items-center rounded-md transition-colors hover:bg-[var(--hover)] disabled:opacity-50"
+                  :class="
+                    watchedIdFor(item)
+                      ? ''
+                      : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  "
+                  :style="
+                    watchedIdFor(item)
+                      ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                      : undefined
+                  "
+                  :disabled="watchPending === item.id"
+                  :title="
+                    watchedIdFor(item)
+                      ? `Stop watching ${item.title}`
+                      : `Watch ${item.title} every week`
+                  "
+                  :aria-pressed="!!watchedIdFor(item)"
+                  @click.stop="toggleWatch(item)"
+                >
+                  <BookmarkCheck v-if="watchedIdFor(item)" :size="14" />
+                  <BookmarkPlus v-else :size="14" />
+                </button>
+                <button
+                  class="grid h-8 w-8 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]"
+                  title="Open the Publix weekly ad"
+                  @click.stop="openUrl('https://www.publix.com/savings/weekly-ad')"
+                >
+                  <ExternalLink :size="14" />
+                </button>
+              </div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- List -->
+    <div
+      v-else-if="filtered.length && display === 'list'"
+      class="mt-4 flex flex-col gap-2"
+    >
+      <article
+        v-for="item in filtered"
+        :key="item.id"
+        class="card flex cursor-pointer items-center gap-3 p-3 transition-colors hover:border-[var(--muted)]"
+        :class="item.matchedWatchIds.length ? 'ring-1' : ''"
+        :style="
+          item.matchedWatchIds.length
+            ? { '--tw-ring-color': 'var(--accent)' }
+            : undefined
+        "
+        tabindex="0"
+        :title="`See the history of ${item.title}`"
+        @click="openHistory(item)"
+        @keydown.enter.self="openHistory(item)"
+      >
+        <div
+          class="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--shell)]"
+        >
+          <img
+            v-if="item.imageUrl && !imageFailed.has(item.id)"
+            :src="imageSrc(item.imageUrl)"
+            :alt="item.title"
+            class="h-full w-full object-contain p-1"
+            loading="lazy"
+            @error="imageFailed.add(item.id)"
+          />
+          <ShoppingBag v-else :size="20" class="muted" :stroke-width="1.4" />
+        </div>
+
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center gap-1.5">
+            <span
+              class="chip shrink-0"
+              :style="
+                item.bogo
+                  ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                  : { border: '1px solid var(--border)', fontWeight: 600 }
+              "
+            >
+              {{ item.deal }}
+            </span>
+            <span v-if="item.requiresCoupon" class="chip border border-[var(--border)] muted">
+              Digital coupon
+            </span>
+          </div>
+          <p class="mt-1 truncate text-[13px] font-medium">{{ item.title }}</p>
+          <p class="muted truncate text-[11px]">
+            {{ [item.brand, item.department, dates(item)].filter(Boolean).join(" · ") }}
+          </p>
+        </div>
+
+        <div class="flex shrink-0 items-center gap-1">
+          <button
+            class="grid h-9 w-9 place-items-center rounded-md transition-colors hover:bg-[var(--hover)] disabled:opacity-50"
+            :class="
+              watchedIdFor(item)
+                ? ''
+                : 'text-[var(--muted)] hover:text-[var(--text)]'
+            "
+            :style="
+              watchedIdFor(item)
+                ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+                : undefined
+            "
+            :disabled="watchPending === item.id"
+            :title="
+              watchedIdFor(item)
+                ? `Stop watching ${item.title}`
+                : `Watch ${item.title} every week`
+            "
+            :aria-pressed="!!watchedIdFor(item)"
+            @click.stop="toggleWatch(item)"
+          >
+            <BookmarkCheck v-if="watchedIdFor(item)" :size="15" />
+            <BookmarkPlus v-else :size="15" />
+          </button>
+          <button
+            class="grid h-9 w-9 place-items-center rounded-md text-[var(--muted)] transition-colors hover:bg-[var(--hover)] hover:text-[var(--text)]"
+            title="Open the Publix weekly ad"
+            @click.stop="openUrl('https://www.publix.com/savings/weekly-ad')"
+          >
+            <ExternalLink :size="15" />
+          </button>
+        </div>
+      </article>
+    </div>
+
+    <div
+      v-else-if="!filtered.length"
       class="mt-10 flex flex-col items-center justify-center gap-3 py-14 text-center"
     >
       <ShoppingBag :size="40" :stroke-width="1.2" class="muted" />

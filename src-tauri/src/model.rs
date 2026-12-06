@@ -12,6 +12,14 @@ fn default_purge_after_days() -> u32 {
     90
 }
 
+fn default_ad_display() -> String {
+    "cards".into()
+}
+
+fn default_ad_columns() -> u32 {
+    2
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Settings {
@@ -35,6 +43,10 @@ pub struct Settings {
     pub auto_update: bool,
     #[serde(default = "default_update_interval")]
     pub update_interval_hours: u32,
+    #[serde(default = "default_ad_display")]
+    pub ad_display: String,
+    #[serde(default = "default_ad_columns")]
+    pub ad_columns: u32,
 }
 
 fn default_true() -> bool {
@@ -63,6 +75,8 @@ impl Default for Settings {
             purge_after_days: default_purge_after_days(),
             auto_update: true,
             update_interval_hours: default_update_interval(),
+            ad_display: default_ad_display(),
+            ad_columns: default_ad_columns(),
         }
     }
 }

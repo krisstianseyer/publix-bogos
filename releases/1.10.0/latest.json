@@ -1,0 +1,11 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcFdxSG9TTlgrblVyWHIrMEl5RDN4R29renRNUHZYR0UrNDVOcTJSYWVZa0ZWOVg0dWVJdHVoZGNPemJ5S0NVRlA3eHB1UUlZN3lqMnUyUlg5Q3FxVTB6VWdJdSt1VndFPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTQxNzk3CWZpbGU6UHVibGl4IEJPR09zXzEuMTAuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xMC4wCkdFbzhSSm96bHBjV3hUM1FacHF2cEtrR3hZRUw0c1RPTHAwMlFxQW51NzFCR0t3anY1OElrTkQvZkZRY0dmLzZXdEJDcVFrWnJpeEtON3hyeXF5WUF3PT0K",
+      "url": "https://github.com/krisstianseyer/publix-bogos/releases/download/v1.10.0/Publix.BOGOs_1.10.0_x64-setup.exe"
+    }
+  },
+  "pub_date": "2026-12-06T07:23:58Z",
+  "notes": "Weekly Ad products can now use cards, a table, or a list. Card layouts support 2 or 3 columns, and the Watchlist now uses the same cards as the ad.",
+  "version": "1.10.0"
+}

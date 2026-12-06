@@ -180,6 +180,10 @@ fn validate_settings(settings: Settings) -> Result<Settings, String> {
     if !matches!(next.purge_mode.as_str(), "never" | "count" | "days") {
         next.purge_mode = "never".into();
     }
+    if !matches!(next.ad_display.as_str(), "cards" | "table" | "list") {
+        next.ad_display = "cards".into();
+    }
+    next.ad_columns = next.ad_columns.clamp(2, 3);
     Ok(next)
 }
 
