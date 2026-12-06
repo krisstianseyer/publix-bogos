@@ -1,0 +1,2 @@
+fa75883a9aca53c7fff588a86d276eaf66d8b823ee8704f0eaa7e2b8deb999af  Publix BOGOs_1.9.0_x64-portable.exe
+2919bb7cfc1244f89d764062a2e180d29b9ed05b400c324d1af774068f2f50e4  Publix BOGOs_1.9.0_x64-setup.exe

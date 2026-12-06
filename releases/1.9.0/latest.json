@@ -1,0 +1,11 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcFdxSG9TTlgrbldFR2RNbjRNR0RNZ0hXZGpLRXlSa0pXMldsajY3eTZ3Rnh4TC9uNFhQTDhzN0huMUgyZFlDZ0U2Unlnc2pyRUZZUGFFdUk4SjNDVmpNcWFQa2pId3dVPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2NTMyNjY4CWZpbGU6UHVibGl4IEJPR09zXzEuOS4wX3g2NC1zZXR1cC5leGUJdmVyc2lvbjoxLjkuMAo4TWlDS2E2RzBmVXFEbVVCQUFFUHBFYk5XNGdjMzcvQWFLZkRCQVFsTTdkSmpEQWFXdnNMVmdlbU5pMCt5N1R6NDk1MElCbDNKc2R0eWpPUEFXeW5EUT09Cg==",
+      "url": "https://github.com/krisstianseyer/publix-bogos/releases/download/v1.9.0/Publix.BOGOs_1.9.0_x64-setup.exe"
+    }
+  },
+  "pub_date": "2026-12-06T04:51:42Z",
+  "notes": "Only one copy of the app runs at a time: launching it again focuses the window that is already open.",
+  "version": "1.9.0"
+}

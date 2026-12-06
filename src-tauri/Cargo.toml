@@ -1,6 +1,6 @@
 [package]
 name = "publix-bogos"
-version = "1.8.0"
+version = "1.9.0"
 description = "Weekly Publix BOGO tracker with a watchlist and alerts"
 authors = ["Krisstian"]
 edition = "2024"
@@ -26,6 +26,9 @@ libsql = { version = "0.10", default-features = false, features = ["core", "remo
 tauri-plugin-geolocation = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
+
+[target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
+tauri-plugin-single-instance = "2"
 
 [profile.release]
 codegen-units = 1
