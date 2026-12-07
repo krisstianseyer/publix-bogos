@@ -110,6 +110,11 @@ search uses `https://services.publix.com/storelocator/api/v1/stores`. Neither
 needs an account or API key. The feeds are unofficial and may change without
 notice.
 
+Publix runs two ad calendars at once: Thursday–Wednesday for Florida stores on
+Eastern time, Wednesday–Tuesday everywhere else. The store locator reports a
+store's calendar as `weeklyAd.breakDay`. Details, API fields and a one-request
+check: [docs/publix-ad-calendar.md](./docs/publix-ad-calendar.md).
+
 ## License
 
 [MIT](./LICENSE)
