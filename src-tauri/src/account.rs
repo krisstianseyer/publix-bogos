@@ -116,6 +116,12 @@ impl AccountHandle {
             .path()
             .app_config_dir()
             .map_err(|e| format!("Could not locate the app folder: {e}"))?;
+        Self::at(dir, api_base())
+    }
+
+    /// Constructor with explicit storage dir and API base, used by `open` and by
+    /// the contract test that talks to a locally running server.
+    pub fn at(dir: PathBuf, base: String) -> Result<Self, String> {
         fs::create_dir_all(&dir).map_err(|e| format!("Could not create the app folder: {e}"))?;
         let path = dir.join("account.json");
         let stored = fs::read_to_string(&path)
@@ -131,7 +137,7 @@ impl AccountHandle {
             inner: Mutex::new(stored),
             path,
             client,
-            base: api_base(),
+            base: base.trim_end_matches('/').to_string(),
         })
     }
 
@@ -353,5 +359,38 @@ fn describe_error(status: u16, body: &str) -> String {
     match message {
         Some(m) => m,
         None => format!("The service returned HTTP {status}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Contract test against a locally running API (`pnpm dev`). Ignored so the
+    /// normal suite stays hermetic; run it by hand after changing either side:
+    ///   $env:PUBLIX_TEST_USER / $env:PUBLIX_TEST_PASS then
+    ///   cargo test native_login -- --ignored
+    #[test]
+    #[ignore]
+    fn native_login_and_watchlist_round_trip() {
+        let user = std::env::var("PUBLIX_TEST_USER").expect("PUBLIX_TEST_USER");
+        let pass = std::env::var("PUBLIX_TEST_PASS").expect("PUBLIX_TEST_PASS");
+        let dir = std::env::temp_dir().join(format!("publix-account-test-{}", std::process::id()));
+        tauri::async_runtime::block_on(async {
+            let handle =
+                AccountHandle::at(dir.clone(), "http://127.0.0.1:27620".into()).expect("handle");
+            let status = handle.login(user, pass).await.expect("login");
+            assert!(status.signed_in, "expected a signed-in account");
+            assert!(status.is_pro(), "test account must be Pro, got {}", status.plan);
+            let list = handle.watchlist().await.expect("watchlist");
+            println!(
+                "signed in as {} with {} synced watches",
+                status.username,
+                list.len()
+            );
+            let out = handle.logout().await;
+            assert!(!out.signed_in);
+            let _ = std::fs::remove_dir_all(dir);
+        });
     }
 }
