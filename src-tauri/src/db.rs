@@ -7,22 +7,6 @@ use serde::{Deserialize, Serialize};
 
 use crate::model::{Settings, WatchItem};
 
-/// Where this install keeps its rows: a local libSQL file, or a Turso database.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct DbConfig {
-    #[serde(default)]
-    pub url: String,
-    #[serde(default)]
-    pub token: String,
-}
-
-impl DbConfig {
-    fn is_remote(&self) -> bool {
-        !self.url.trim().is_empty()
-    }
-}
-
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DbInfo {
@@ -34,7 +18,6 @@ pub struct DbInfo {
 
 struct State {
     conn: Option<Connection>,
-    config: DbConfig,
     error: Option<String>,
 }
 
@@ -47,7 +30,7 @@ struct Cache {
 pub struct DbHandle {
     state: tokio::sync::Mutex<State>,
     cache: Mutex<Cache>,
-    config_path: PathBuf,
+    data_dir: PathBuf,
     local_path: PathBuf,
 }
 
@@ -191,18 +174,15 @@ impl DbHandle {
             .app_config_dir()
             .map_err(|e| format!("Could not locate the app folder: {e}"))?;
         fs::create_dir_all(&dir).map_err(|e| format!("Could not create the app folder: {e}"))?;
-        let config_path = dir.join("database.json");
         let local_path = dir.join("publix-bogos.db");
         adopt_legacy_db(&dir, &local_path);
-        let config = read_config(&config_path);
         let handle = Self {
             state: tokio::sync::Mutex::new(State {
                 conn: None,
-                config,
                 error: None,
             }),
             cache: Mutex::new(Cache::default()),
-            config_path,
+            data_dir: dir,
             local_path,
         };
         tauri::async_runtime::block_on(handle.bootstrap())?;
@@ -210,32 +190,29 @@ impl DbHandle {
     }
 
     async fn bootstrap(&self) -> Result<(), String> {
-        let config = self.state.lock().await.config.clone();
-        let connected = if config.is_remote() {
-            self.connect_remote(&config).await
-        } else {
-            self.connect_local().await
-        };
-        match connected {
-            Ok(conn) => {
-                self.ensure_schema(&conn).await?;
-                self.seed_if_empty(&conn).await?;
-                self.load_cache(&conn).await?;
-                self.state.lock().await.conn = Some(conn);
-                Ok(())
-            }
+        let conn = match self.connect_local().await {
+            Ok(conn) => conn,
             Err(error) => {
-                // A dead Turso connection must never stop the app from opening.
-                let conn = self.connect_local().await?;
-                self.ensure_schema(&conn).await?;
-                self.seed_if_empty(&conn).await?;
-                self.load_cache(&conn).await?;
-                let mut state = self.state.lock().await;
-                state.conn = Some(conn);
-                state.error = Some(error);
-                Ok(())
+                // Keep the handle so `info()` can report the local error; the
+                // app opens without database-backed rows.
+                self.state.lock().await.error = Some(error);
+                return Ok(());
             }
+        };
+        if let Err(error) = self.prepare(&conn).await {
+            let mut state = self.state.lock().await;
+            state.conn = Some(conn);
+            state.error = Some(error);
+            return Ok(());
         }
+        self.state.lock().await.conn = Some(conn);
+        Ok(())
+    }
+
+    async fn prepare(&self, conn: &Connection) -> Result<(), String> {
+        self.ensure_schema(conn).await?;
+        self.seed_if_empty(conn).await?;
+        self.load_cache(conn).await
     }
 
     async fn connect_local(&self) -> Result<Connection, String> {
@@ -245,15 +222,6 @@ impl DbHandle {
             .map_err(|e| format!("Could not open the local database: {e}"))?
             .connect()
             .map_err(|e| format!("Could not open the local database: {e}"))
-    }
-
-    async fn connect_remote(&self, config: &DbConfig) -> Result<Connection, String> {
-        Builder::new_remote(remote_url(&config.url), config.token.trim().to_string())
-            .build()
-            .await
-            .map_err(|e| format!("Could not reach Turso: {e}"))?
-            .connect()
-            .map_err(|e| format!("Could not reach Turso: {e}"))
     }
 
     async fn ensure_schema(&self, conn: &Connection) -> Result<(), String> {
@@ -338,12 +306,7 @@ impl DbHandle {
         if count > 0 {
             return Ok(());
         }
-        let dir = self
-            .config_path
-            .parent()
-            .map(Path::to_path_buf)
-            .unwrap_or_default();
-        let (settings, watchlist) = legacy_state(&dir);
+        let (settings, watchlist) = legacy_state(&self.data_dir);
         conn.execute(SETTINGS_UPSERT, params_from_iter(settings_values(&settings)))
             .await
             .map_err(|e| format!("Could not save settings: {e}"))?;
@@ -478,116 +441,12 @@ impl DbHandle {
     pub async fn info(&self) -> DbInfo {
         let state = self.state.lock().await;
         DbInfo {
-            mode: if state.config.is_remote() {
-                "turso".into()
-            } else {
-                "local".into()
-            },
-            url: state.config.url.trim().to_string(),
+            mode: "local".into(),
+            url: String::new(),
             connected: state.conn.is_some(),
             error: state.error.clone(),
         }
     }
-
-    /// Point the app at another database. An empty URL switches back to local.
-    pub async fn use_database(&self, config: DbConfig) -> Result<DbInfo, String> {
-        let config = DbConfig {
-            url: config.url.trim().to_string(),
-            token: config.token.trim().to_string(),
-        };
-        let conn = if config.is_remote() {
-            let conn = self.connect_remote(&config).await?;
-            self.ensure_schema(&conn).await?;
-            if self.count_watches(&conn).await? == 0 {
-                // Empty database: put this device's data in it.
-                self.push_cache(&conn).await?;
-            }
-            conn
-        } else {
-            let conn = self.connect_local().await?;
-            self.ensure_schema(&conn).await?;
-            conn
-        };
-        self.load_cache(&conn).await?;
-        write_config(&self.config_path, &config)?;
-        let mut state = self.state.lock().await;
-        state.conn = Some(conn);
-        state.config = config;
-        state.error = None;
-        Ok(DbInfo {
-            mode: if state.config.is_remote() {
-                "turso".into()
-            } else {
-                "local".into()
-            },
-            url: state.config.url.clone(),
-            connected: true,
-            error: None,
-        })
-    }
-
-    async fn count_watches(&self, conn: &Connection) -> Result<i64, String> {
-        let mut rows = conn
-            .query("SELECT COUNT(*) FROM watches", ())
-            .await
-            .map_err(|e| e.to_string())?;
-        match rows.next().await.map_err(|e| e.to_string())? {
-            Some(row) => row.get::<i64>(0).map_err(|e| e.to_string()),
-            None => Ok(0),
-        }
-    }
-
-    async fn push_cache(&self, conn: &Connection) -> Result<(), String> {
-        let (settings, watchlist) = {
-            let cache = self.cache.lock().unwrap();
-            (cache.settings.clone(), cache.watchlist.clone())
-        };
-        conn.execute(SETTINGS_UPSERT, params_from_iter(settings_values(&settings)))
-            .await
-            .map_err(|e| format!("Could not upload settings: {e}"))?;
-        for watch in &watchlist {
-            conn.execute(WATCH_UPSERT, params_from_iter(watch_params(watch)))
-                .await
-                .map_err(|e| format!("Could not upload a watch: {e}"))?;
-        }
-        Ok(())
-    }
-
-    /// Check a Turso URL and token without switching to it.
-    pub async fn test_remote(url: &str, token: &str) -> Result<(), String> {
-        let database = Builder::new_remote(remote_url(url), token.trim().to_string())
-            .build()
-            .await
-            .map_err(|e| format!("Could not reach Turso: {e}"))?;
-        let conn = database.connect().map_err(|e| e.to_string())?;
-        let mut rows = conn
-            .query("SELECT 1", ())
-            .await
-            .map_err(|e| format!("Turso rejected the connection: {e}"))?;
-        let _ = rows.next().await;
-        Ok(())
-    }
-}
-
-fn remote_url(url: &str) -> String {
-    let trimmed = url.trim();
-    if let Some(rest) = trimmed.strip_prefix("libsql://") {
-        format!("https://{rest}")
-    } else {
-        trimmed.to_string()
-    }
-}
-
-fn read_config(path: &Path) -> DbConfig {
-    fs::read_to_string(path)
-        .ok()
-        .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
-}
-
-fn write_config(path: &Path, config: &DbConfig) -> Result<(), String> {
-    let text = serde_json::to_string_pretty(config).map_err(|e| e.to_string())?;
-    fs::write(path, text).map_err(|e| format!("Could not save the database settings: {e}"))
 }
 
 /// Older builds named the local database publix.db; move it to the current

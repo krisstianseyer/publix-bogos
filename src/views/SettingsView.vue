@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from "vue";
 import {
   Archive,
   Bell,
-  Cloud,
   Database,
   Download,
   Info,
@@ -17,6 +16,7 @@ import {
   Trash2,
 } from "@lucide/vue";
 import Toggle from "../components/Toggle.vue";
+import AccountPanel from "../components/AccountPanel.vue";
 import StorePicker from "../components/StorePicker.vue";
 import { isAndroid, isPhone } from "../lib/platform";
 import {
@@ -32,8 +32,6 @@ import {
   aboutOpen,
   askNotificationPermission,
   busy,
-  connectDatabase,
-  disconnectDatabase,
   loadAds,
   notify,
   purgeAds,
@@ -41,7 +39,6 @@ import {
   refresh,
   saveSettings,
   snapshot,
-  testDatabase,
   testNotification,
 } from "../store";
 import type {
@@ -160,66 +157,11 @@ const intervals = [1, 3, 6, 12, 24];
 const updateIntervals = [6, 12, 24, 48, 168];
 
 const storePicker = ref(false);
-const dbBusy = ref(false);
-const dbError = ref("");
-const dbUrl = ref(snapshot.value?.db.url ?? "");
-const dbToken = ref("");
-
-watch(
-  () => snapshot.value?.db.url,
-  (value) => {
-    if (value && !dbUrl.value) dbUrl.value = value;
-  },
-  { immediate: true },
-);
 
 function pickStore(store: StoreResult) {
   storePicker.value = false;
   update({ storeNumber: store.storeNumber });
   notify(`Using ${store.name} (#${store.storeNumber}). Refreshing the ad…`);
-}
-
-async function saveDatabase() {
-  if (dbBusy.value) return;
-  dbBusy.value = true;
-  dbError.value = "";
-  try {
-    await connectDatabase(dbUrl.value.trim(), dbToken.value.trim());
-    dbToken.value = "";
-  } catch (error) {
-    dbError.value = String(error);
-  } finally {
-    dbBusy.value = false;
-  }
-}
-
-async function verifyDatabase() {
-  if (dbBusy.value) return;
-  dbBusy.value = true;
-  dbError.value = "";
-  try {
-    await testDatabase(dbUrl.value.trim(), dbToken.value.trim());
-    notify("Turso answered. This device can use that database.");
-  } catch (error) {
-    dbError.value = String(error);
-  } finally {
-    dbBusy.value = false;
-  }
-}
-
-async function useLocalDatabase() {
-  if (dbBusy.value) return;
-  dbBusy.value = true;
-  dbError.value = "";
-  try {
-    await disconnectDatabase();
-    dbUrl.value = "";
-    dbToken.value = "";
-  } catch (error) {
-    dbError.value = String(error);
-  } finally {
-    dbBusy.value = false;
-  }
 }
 </script>
 
@@ -691,99 +633,9 @@ async function useLocalDatabase() {
         </p>
       </section>
 
-      <!-- Database & sync -->
+      <!-- Account -->
       <section class="card p-4 sm:p-5">
-        <div class="flex items-center gap-2">
-          <Cloud :size="17" :stroke-width="1.7" />
-          <h2 class="text-[15px] font-semibold">Database &amp; sync</h2>
-        </div>
-        <p class="muted mt-1 text-[11px]">
-          Every device keeps its own local database. Connect your phone and
-          desktop to the same Turso database to share the watchlist and
-          settings; other people who install the app keep their own.
-        </p>
-
-        <div class="mt-3 flex items-center gap-2">
-          <span
-            class="chip"
-            :style="{
-              background: 'var(--accent-soft)',
-              color: 'var(--accent)',
-            }"
-          >
-            {{ snapshot?.db.mode === "turso" ? "Turso" : "Local" }}
-          </span>
-          <span class="muted truncate text-xs">
-            {{
-              snapshot?.db.mode === "turso"
-                ? snapshot.db.url
-                : "Database file on this device"
-            }}
-          </span>
-        </div>
-
-        <p
-          v-if="snapshot?.db.error"
-          class="mt-2 rounded-lg border border-[var(--border)] bg-[var(--shell)] px-3 py-2 text-xs"
-        >
-          {{ snapshot.db.error }}
-        </p>
-
-        <div class="mt-3 grid gap-3 sm:grid-cols-2">
-          <label class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium">Turso database URL</span>
-            <input
-              v-model="dbUrl"
-              class="input h-9"
-              placeholder="libsql://your-db.turso.io"
-              autocapitalize="off"
-              spellcheck="false"
-            />
-          </label>
-          <label class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium">Auth token</span>
-            <input
-              v-model="dbToken"
-              type="password"
-              class="input h-9"
-              placeholder="Paste a Turso token"
-              autocapitalize="off"
-              spellcheck="false"
-            />
-          </label>
-        </div>
-
-        <div class="mt-3 flex flex-wrap items-center gap-2">
-          <button
-            class="btn btn-primary h-9 px-3 text-xs"
-            :disabled="dbBusy || !dbUrl.trim() || !dbToken.trim()"
-            @click="saveDatabase"
-          >
-            Connect
-          </button>
-          <button
-            class="btn btn-outline h-9 px-3 text-xs"
-            :disabled="dbBusy || !dbUrl.trim() || !dbToken.trim()"
-            @click="verifyDatabase"
-          >
-            Test connection
-          </button>
-          <button
-            class="btn btn-outline h-9 px-3 text-xs"
-            :disabled="dbBusy || snapshot?.db.mode !== 'turso'"
-            @click="useLocalDatabase"
-          >
-            Use local database
-          </button>
-        </div>
-        <p v-if="dbError" class="mt-2 text-xs" style="color: #dc2626">
-          {{ dbError }}
-        </p>
-        <p class="muted mt-2 text-[11px]">
-          The token stays on this device and is never committed. Connecting to
-          an empty Turso database uploads this device's watchlist; a database
-          that already has one is adopted as is.
-        </p>
+        <AccountPanel />
       </section>
 
       <!-- Updates -->

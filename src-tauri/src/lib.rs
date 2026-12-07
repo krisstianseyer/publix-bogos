@@ -1,3 +1,4 @@
+mod account;
 mod api;
 mod archive;
 mod db;
@@ -17,9 +18,53 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri::{WindowEvent, menu::{Menu, MenuItem}, tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}};
 use tauri_plugin_notification::NotificationExt;
 
-use db::{DbConfig, DbHandle, DbInfo};
+use account::{AccountHandle, AccountStatus};
+use db::{DbHandle, DbInfo};
 use model::{AdsInfo, Settings, Snapshot, StoreResult, UpdateInfo};
 use store::AppStore;
+
+/// The free tier's watchlist ceiling, mirrored from the web client.
+const FREE_WATCH_LIMIT: usize = 10;
+
+/// Pull the account's synced watchlist and make the local copy match it.
+///
+/// Local rows are the working copy: the app keeps working offline and on free
+/// accounts, and sync only runs while signed in with Pro.
+async fn sync_down(account: &AccountHandle, db: &DbHandle) -> Result<(usize, usize), String> {
+    let remote = account.watchlist().await?;
+    let local = db.watchlist();
+    let key = |kind: &str, name: &str| format!("{kind}:{}", name.to_lowercase());
+
+    let remote_keys: Vec<String> = remote.iter().map(|w| key(&w.kind, &w.name)).collect();
+    let mut removed = 0;
+    for item in local.iter() {
+        if !remote_keys.iter().any(|k| *k == key(&item.kind, &item.name)) {
+            db.remove_watch(&item.id).await?;
+            removed += 1;
+        }
+    }
+
+    let mut added = 0;
+    for watch in remote.iter() {
+        let already = db
+            .watchlist()
+            .iter()
+            .any(|w| key(&w.kind, &w.name) == key(&watch.kind, &watch.name));
+        if already {
+            continue;
+        }
+        db.add_watch(model::WatchItem {
+            id: watch.id.clone(),
+            name: watch.name.clone(),
+            kind: watch.kind.clone(),
+            tokens: watch.tokens.clone(),
+            created_at: chrono::Utc::now().to_rfc3339(),
+        })
+        .await?;
+        added += 1;
+    }
+    Ok((added, removed))
+}
 
 async fn snapshot(store: &AppStore, db: &DbHandle) -> Snapshot {
     let info = db.info().await;
@@ -79,6 +124,13 @@ async fn reload_state(
     db: tauri::State<'_, DbHandle>,
 ) -> Result<Snapshot, String> {
     db.refresh_from_db().await?;
+    // Coming back to the window is the cheap moment to reconcile with the
+    // account, so a change made on the phone appears without a restart.
+    let account = app.state::<AccountHandle>();
+    if account.is_pro() {
+        let _ = sync_down(&account, &db).await;
+        let _ = account.refresh().await;
+    }
     state.save_mirror(&db.settings(), &db.watchlist());
     Ok(emit_snapshot(&app, &state, &db).await)
 }
@@ -101,6 +153,12 @@ async fn add_watch(
     } else {
         matching::KIND_KEYWORDS
     };
+    let pro = app.state::<AccountHandle>().is_pro();
+    if !pro && db.watchlist().len() >= FREE_WATCH_LIMIT {
+        return Err(format!(
+            "The free watchlist holds {FREE_WATCH_LIMIT} items. Pro lifts the limit and adds alerts."
+        ));
+    }
     if let Some(existing) = db
         .watchlist()
         .into_iter()
@@ -118,14 +176,24 @@ async fn add_watch(
     let id = format!("w-{}-{}", chrono::Utc::now().timestamp_millis(), db.watchlist().len());
     db.add_watch(model::WatchItem {
         id,
-        name,
+        name: name.clone(),
         kind: kind.to_string(),
         tokens,
         created_at: chrono::Utc::now().to_rfc3339(),
     })
     .await?;
     state.save_mirror(&db.settings(), &db.watchlist());
-    Ok(emit_snapshot(&app, &state, &db).await)
+    let snapshot = emit_snapshot(&app, &state, &db).await;
+    // Mirror to the account when signed in with Pro. The device list stays the
+    // source of truth for the UI; a failed push only costs the other device a
+    // refresh cycle, so it is not surfaced as an error here.
+    if pro {
+        let account = app.state::<AccountHandle>();
+        // Local rows carry no Publix id, so they sync as keyword watches: the
+        // server recomputes tokens from the name.
+        let _ = account.add_watch(&name, matching::KIND_KEYWORDS, None).await;
+    }
+    Ok(snapshot)
 }
 
 #[tauri::command]
@@ -135,8 +203,22 @@ async fn remove_watch(
     db: tauri::State<'_, DbHandle>,
     id: String,
 ) -> Result<Snapshot, String> {
+    let removed = db.watchlist().into_iter().find(|w| w.id == id);
     db.remove_watch(&id).await?;
     state.save_mirror(&db.settings(), &db.watchlist());
+    if let Some(watch) = removed {
+        let account = app.state::<AccountHandle>();
+        if account.is_pro() {
+            if let Ok(remote) = account.watchlist().await {
+                if let Some(hit) = remote
+                    .into_iter()
+                    .find(|w| w.name.eq_ignore_ascii_case(&watch.name))
+                {
+                    let _ = account.remove_watch(&hit.id).await;
+                }
+            }
+        }
+    }
     Ok(emit_snapshot(&app, &state, &db).await)
 }
 
@@ -192,33 +274,84 @@ async fn get_db_info(db: tauri::State<'_, DbHandle>) -> Result<DbInfo, String> {
     Ok(db.info().await)
 }
 
+// --- Account -------------------------------------------------------------
+
 #[tauri::command]
-async fn test_database(url: String, token: String) -> Result<(), String> {
-    DbHandle::test_remote(&url, &token).await
+async fn account_status(account: tauri::State<'_, AccountHandle>) -> Result<AccountStatus, String> {
+    Ok(account.status())
+}
+
+/// Sign in with the account. If the account has no synced watchlist yet, the
+/// device list is offered to it once, so upgrading does not start from empty.
+#[tauri::command]
+async fn account_login(
+    app: AppHandle,
+    account: tauri::State<'_, AccountHandle>,
+    db: tauri::State<'_, DbHandle>,
+    store: tauri::State<'_, AppStore>,
+    username: String,
+    password: String,
+) -> Result<AccountStatus, String> {
+    let status = account.login(username, password).await?;
+    if status.is_pro() {
+        let local = db.watchlist();
+        if !local.is_empty() {
+            let remote_empty = account.watchlist().await.map(|w| w.is_empty()).unwrap_or(false);
+            if remote_empty && !local.is_empty() {
+                let entries: Vec<serde_json::Value> = local
+                    .iter()
+                    .map(|w| {
+                        serde_json::json!({
+                            "name": w.name,
+                            "kind": "keywords",
+                            "externalItemId": serde_json::Value::Null,
+                        })
+                    })
+                    .collect();
+                let _ = account.import(entries).await;
+            }
+        }
+        let _ = sync_down(&account, &db).await;
+    }
+    store.save_mirror(&db.settings(), &db.watchlist());
+    let _ = app.emit("account-updated", account.status());
+    Ok(account.refresh().await)
 }
 
 #[tauri::command]
-async fn connect_database(
+async fn account_logout(
     app: AppHandle,
-    state: tauri::State<'_, AppStore>,
-    db: tauri::State<'_, DbHandle>,
-    url: String,
-    token: String,
-) -> Result<Snapshot, String> {
-    db.use_database(DbConfig { url, token }).await?;
-    state.save_mirror(&db.settings(), &db.watchlist());
-    Ok(emit_snapshot(&app, &state, &db).await)
+    account: tauri::State<'_, AccountHandle>,
+) -> Result<AccountStatus, String> {
+    let status = account.logout().await;
+    let _ = app.emit("account-updated", status.clone());
+    Ok(status)
+}
+
+/// Re-read the plan (after checkout in a browser) and pull the synced watchlist.
+#[tauri::command]
+async fn account_refresh(
+    app: AppHandle,
+    account: tauri::State<'_, AccountHandle>,
+) -> Result<AccountStatus, String> {
+    let status = account.refresh().await;
+    let _ = app.emit("account-updated", status.clone());
+    Ok(status)
 }
 
 #[tauri::command]
-async fn disconnect_database(
+async fn account_sync(
     app: AppHandle,
-    state: tauri::State<'_, AppStore>,
+    account: tauri::State<'_, AccountHandle>,
     db: tauri::State<'_, DbHandle>,
+    store: tauri::State<'_, AppStore>,
 ) -> Result<Snapshot, String> {
-    db.use_database(DbConfig::default()).await?;
-    state.save_mirror(&db.settings(), &db.watchlist());
-    Ok(emit_snapshot(&app, &state, &db).await)
+    if !account.is_pro() {
+        return Ok(emit_snapshot(&app, &store, &db).await);
+    }
+    sync_down(&account, &db).await?;
+    store.save_mirror(&db.settings(), &db.watchlist());
+    Ok(emit_snapshot(&app, &store, &db).await)
 }
 
 #[tauri::command]
@@ -268,6 +401,12 @@ fn show_main(app: &AppHandle) {
 
 fn send_notifications(app: &AppHandle, settings: &Settings, notes: Vec<(String, String)>) {
     if !settings.notifications_enabled || notes.is_empty() {
+        return;
+    }
+    // Alerts are the paid feature: free accounts browse and keep a local list,
+    // but nothing is pushed to the OS. Server-sent alerts cover Pro accounts
+    // even while this app is closed.
+    if !app.state::<AccountHandle>().is_pro() {
         return;
     }
     let total = notes.len();
@@ -448,12 +587,15 @@ pub fn run() {
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             let db = DbHandle::open(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
+            let account = AccountHandle::open(app.handle())
+                .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             let titles = store.titles(&db.settings().store_number);
             tauri::async_runtime::block_on(db.upgrade_product_watches(&titles))
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             store.save_mirror(&db.settings(), &db.watchlist());
             app.manage(store);
             app.manage(db);
+            app.manage(account);
             let cache = images::ImageCache::new(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             app.manage(cache);
@@ -476,9 +618,11 @@ pub fn run() {
             remove_watch,
             save_settings,
             get_db_info,
-            test_database,
-            connect_database,
-            disconnect_database,
+            account_status,
+            account_login,
+            account_logout,
+            account_refresh,
+            account_sync,
             search_stores,
             nearby_stores,
             approx_location,

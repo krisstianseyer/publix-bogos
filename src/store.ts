@@ -62,8 +62,8 @@ export async function askNotificationPermission(): Promise<boolean> {
 let lastReload = 0;
 
 /**
- * The phone and the desktop share a database, so re-read it whenever this
- * window comes back to the foreground.
+ * The database file is local, so re-read it whenever this window comes back to
+ * the foreground in case it changed outside this view.
  */
 async function reloadFromDatabase() {
   if (!booted.value || Date.now() - lastReload < 4000) return;
@@ -71,7 +71,7 @@ async function reloadFromDatabase() {
   try {
     snapshot.value = await invoke<Snapshot>("reload_state");
   } catch {
-    // Offline or the database is unreachable; keep showing what we have.
+    // The local database could not be read; keep showing what we have.
   }
 }
 
@@ -199,24 +199,6 @@ export async function addWatch(
 
 export async function removeWatch(id: string) {
   snapshot.value = await invoke<Snapshot>("remove_watch", { id });
-}
-
-export async function connectDatabase(url: string, token: string) {
-  snapshot.value = await invoke<Snapshot>("connect_database", { url, token });
-  notify(
-    snapshot.value?.db.mode === "turso"
-      ? "Connected. Both devices now share this database."
-      : "Using the local database.",
-  );
-}
-
-export async function disconnectDatabase() {
-  snapshot.value = await invoke<Snapshot>("disconnect_database");
-  notify("Back to the local database on this device.");
-}
-
-export async function testDatabase(url: string, token: string) {
-  await invoke("test_database", { url, token });
 }
 
 export async function searchStores(query: string): Promise<StoreResult[]> {

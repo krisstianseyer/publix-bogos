@@ -118,7 +118,7 @@ export interface Snapshot {
 }
 
 export interface DbInfo {
-  mode: "local" | "turso";
+  mode: "local";
   url: string;
   connected: boolean;
   error: string | null;

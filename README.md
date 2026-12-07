@@ -25,15 +25,13 @@ marks are trademarks of Publix Super Markets, Inc.
 
 ## Your data
 
-Each install keeps its own database on the device: the watchlist and settings
-live in a local SQLite/libSQL file, and the weekly ad archive sits next to it.
-Nothing is sent anywhere except the requests the app makes to Publix.
+The app is local-only. Each install keeps its own database on the device: the
+watchlist and settings live in a local SQLite/libSQL file, and the weekly ad
+archive sits next to it. Nothing is sent anywhere except the requests the app
+makes to Publix.
 
-If you use both the phone and the desktop app and want them to share one
-watchlist, create a free database at [Turso](https://turso.tech), copy its URL
-and an auth token into **Settings → Database & sync** on each device, and the
-two apps will read and write the same rows. The token is stored on the device
-only and is never committed. Without a Turso database the app is fully local.
+Account support is being added. Signing in will sync the watchlist through the
+account; until then the app stays fully local.
 
 ## Stack
 
@@ -41,7 +39,7 @@ only and is never committed. Without a Turso database the app is fully local.
 - Vue 3 + TypeScript + Vite
 - Tailwind CSS 4
 - Lucide icons
-- libSQL (SQLite locally, Turso when configured)
+- libSQL (local SQLite file)
 - Kotlin + WorkManager for the Android background checks
 
 ## Development
