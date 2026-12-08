@@ -1,2 +1,2 @@
-470b9bdb5193baa3265a7c276a2c74918c158d44ea5bb08f4fecd89d5f9ce04f  Publix BOGOs_1.12.1_x64-portable.exe
-96ee65090d173e452c88a4b0fdedeb0ab02b3c50c0042fd4097a06a785911efd  Publix BOGOs_1.12.1_x64-setup.exe
+494c00c521752ed5ac65ea2b6a2f2f7d88694012fd6a695699259a2385f78ed3  Publix BOGOs_1.12.1_x64-portable.exe
+c122ffe3467fde7efd382a591ac5f65577d3e328a86c4d9c643faab8146fb09e  Publix BOGOs_1.12.1_x64-setup.exe

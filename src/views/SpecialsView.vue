@@ -35,7 +35,7 @@ const columns = computed(() => snapshot.value?.settings.adColumns ?? 2);
 // Cards keep their width and pick up more columns as the window widens.
 const cardGridStyle = computed(() => ({
   gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${
-    columns.value === 3 ? 270 : 400
+    columns.value === 3 ? 250 : 340
   }px), 1fr))`,
 }));
 
