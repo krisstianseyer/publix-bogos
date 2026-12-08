@@ -1,0 +1,11 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcFdxSG9TTlgrbmJCREFTZmxtSUhzSTdoWTdTZEN1UkVIQnBVaGtseCtlUGF0OUxhZXZUaFRuRFkzejc2dDRLQzZZbEVFTElrKzgwcU1BMzFXT0N3U1MxV2tpT0tZK3c4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njg4ODYxCWZpbGU6UHVibGl4IEJPR09zXzEuMTIuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xMi4wCjBtdXVwaUFSVVRGY3RRTXZUUEQ5MkNCQm1LdmJmaXFteUlYM1hLNHRtd1AwOVEzenRIZ25TbEVvWktUWVhnMk8vdFdqMTluSHladG54RmhETk9wS0JBPT0K",
+      "url": "https://github.com/krisstianseyer/publix-bogos/releases/download/v1.12.0/Publix.BOGOs_1.12.0_x64-setup.exe"
+    }
+  },
+  "pub_date": "2026-12-08T00:14:35Z",
+  "notes": "Ads now arrive when the ad week turns, and the fetch can run through Scavio: checks follow each store's ad start at local midnight, and the interval setting paces retries.",
+  "version": "1.12.0"
+}

@@ -53,7 +53,8 @@ CREATE TABLE IF NOT EXISTS settings (
   auto_update INTEGER NOT NULL,
   update_interval_hours INTEGER NOT NULL,
   ad_display TEXT NOT NULL DEFAULT 'cards',
-  ad_columns INTEGER NOT NULL DEFAULT 2
+  ad_columns INTEGER NOT NULL DEFAULT 2,
+  scavio_api_key TEXT NOT NULL DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS watches (
   id TEXT PRIMARY KEY,
@@ -67,14 +68,14 @@ CREATE TABLE IF NOT EXISTS watches (
 const SETTINGS_COLUMNS: &str = "SELECT store_number, check_interval_hours, notifications_enabled, \
      close_to_tray, auto_check, theme, accent, font_family, font_size, zoom, purge_mode, \
      purge_keep_ads, purge_after_days, auto_update, update_interval_hours, \
-     ad_display, ad_columns FROM settings WHERE id = 1";
+     ad_display, ad_columns, scavio_api_key FROM settings WHERE id = 1";
 
 const SETTINGS_UPSERT: &str = "INSERT INTO settings (
         id, store_number, check_interval_hours, notifications_enabled, close_to_tray,
         auto_check, theme, accent, font_family, font_size, zoom, purge_mode,
         purge_keep_ads, purge_after_days, auto_update, update_interval_hours,
-        ad_display, ad_columns
-     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ad_display, ad_columns, scavio_api_key
+     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
         store_number = excluded.store_number,
         check_interval_hours = excluded.check_interval_hours,
@@ -92,7 +93,8 @@ const SETTINGS_UPSERT: &str = "INSERT INTO settings (
         auto_update = excluded.auto_update,
         update_interval_hours = excluded.update_interval_hours,
         ad_display = excluded.ad_display,
-        ad_columns = excluded.ad_columns";
+        ad_columns = excluded.ad_columns,
+        scavio_api_key = excluded.scavio_api_key";
 
 const WATCH_UPSERT: &str =
     "INSERT OR IGNORE INTO watches (id, name, kind, tokens, created_at) VALUES (?, ?, ?, ?, ?)";
@@ -116,6 +118,7 @@ fn settings_values(settings: &Settings) -> Vec<Value> {
         Value::Integer(settings.update_interval_hours as i64),
         Value::Text(settings.ad_display.clone()),
         Value::Integer(settings.ad_columns as i64),
+        Value::Text(settings.scavio_api_key.clone()),
     ]
 }
 
@@ -140,6 +143,7 @@ fn row_to_settings(row: &libsql::Row) -> Result<Settings, String> {
         update_interval_hours: number(14)? as u32,
         ad_display: text(15)?,
         ad_columns: number(16)? as u32,
+        scavio_api_key: text(17)?,
     })
 }
 
@@ -256,12 +260,15 @@ impl DbHandle {
             .map_err(|e| format!("Could not read the settings table: {e}"))?;
         let mut has_ad_display = false;
         let mut has_ad_columns = false;
+        let mut has_scavio = false;
         while let Some(row) = rows.next().await.map_err(|e| e.to_string())? {
             let column: String = row.get(1).map_err(|e| e.to_string())?;
             if column == "ad_display" {
                 has_ad_display = true;
             } else if column == "ad_columns" {
                 has_ad_columns = true;
+            } else if column == "scavio_api_key" {
+                has_scavio = true;
             }
         }
         drop(rows);
@@ -276,6 +283,14 @@ impl DbHandle {
         if !has_ad_columns {
             conn.execute(
                 "ALTER TABLE settings ADD COLUMN ad_columns INTEGER NOT NULL DEFAULT 2",
+                (),
+            )
+            .await
+            .map_err(|e| format!("Could not prepare the database: {e}"))?;
+        }
+        if !has_scavio {
+            conn.execute(
+                "ALTER TABLE settings ADD COLUMN scavio_api_key TEXT NOT NULL DEFAULT ''",
                 (),
             )
             .await

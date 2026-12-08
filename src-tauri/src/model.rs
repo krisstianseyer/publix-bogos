@@ -47,6 +47,9 @@ pub struct Settings {
     pub ad_display: String,
     #[serde(default = "default_ad_columns")]
     pub ad_columns: u32,
+    /// Optional Scavio key. When set, ads come from Scavio instead of Publix.
+    #[serde(default)]
+    pub scavio_api_key: String,
 }
 
 fn default_true() -> bool {
@@ -77,6 +80,7 @@ impl Default for Settings {
             update_interval_hours: default_update_interval(),
             ad_display: default_ad_display(),
             ad_columns: default_ad_columns(),
+            scavio_api_key: String::new(),
         }
     }
 }

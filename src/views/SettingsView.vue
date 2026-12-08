@@ -51,9 +51,28 @@ import type {
 
 const settings = computed(() => snapshot.value?.settings);
 const storeNumber = ref(settings.value?.storeNumber ?? "");
+const scavioKey = ref(settings.value?.scavioApiKey ?? "");
 
 onMounted(loadAds);
 watch(() => snapshot.value?.lastChecked, loadAds);
+
+watch(
+  () => snapshot.value?.settings.scavioApiKey,
+  (value) => {
+    if (value !== undefined) scavioKey.value = value;
+  },
+);
+
+function commitScavioKey() {
+  const value = scavioKey.value.trim();
+  if (value === (settings.value?.scavioApiKey ?? "")) return;
+  update({ scavioApiKey: value });
+  notify(
+    value
+      ? "Ads will be pulled through Scavio."
+      : "Ads will be pulled from Publix directly.",
+  );
+}
 
 async function testNotificationNow() {
   if (isAndroid && !(await askNotificationPermission())) {
@@ -232,10 +251,31 @@ function pickStore(store: StoreResult) {
               >{{
                 isAndroid
                   ? "Android also checks in the background on this interval."
-                  : "Checks run while the app is running, including in the tray."
+                  : "Checks run at the store's ad start; this interval paces retries."
               }}</span
             >
           </label>
+        </div>
+
+        <div class="mt-4 flex flex-col gap-1.5">
+          <label class="text-xs font-medium" for="scavio-key"
+            >Scavio API key <span class="muted">(optional)</span></label
+          >
+          <input
+            id="scavio-key"
+            v-model="scavioKey"
+            class="input h-9"
+            type="password"
+            autocomplete="off"
+            spellcheck="false"
+            placeholder="sk_live_…"
+            @blur="commitScavioKey"
+            @keydown.enter="commitScavioKey"
+          />
+          <span class="muted text-[11px]"
+            >With a key, the weekly ad is read through Scavio (1 credit per
+            store per check). Leave it empty to read Publix directly.</span
+          >
         </div>
 
         <div class="mt-4 flex flex-col gap-3">

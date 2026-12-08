@@ -21,6 +21,8 @@ export interface Settings {
   updateIntervalHours: number;
   adDisplay: AdDisplay;
   adColumns: 2 | 3;
+  /** Optional Scavio key; when set, ads come from Scavio instead of Publix. */
+  scavioApiKey: string;
 }
 
 export interface BogoItem {

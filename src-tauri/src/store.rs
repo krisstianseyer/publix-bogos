@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use chrono::{DateTime, Datelike, Duration, Local, Utc};
+use chrono::{DateTime, Datelike, Duration, Local, TimeZone, Utc};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager};
 
@@ -132,6 +132,30 @@ impl AppStore {
         let stored = guard.state.last_checked.as_ref()?;
         let when = DateTime::parse_from_rfc3339(stored).ok()?;
         Some((Utc::now() - when.with_timezone(&Utc)).num_minutes() as f64 / 60.0)
+    }
+
+    /// Local midnight after the saved ad week ends, i.e. when the next ad starts.
+    ///
+    /// Publix stores ad dates as UTC midnight of the local calendar day, so the
+    /// end date is read in local time before rolling over one day.
+    pub fn next_ad_start(&self, store_number: &str) -> Option<DateTime<Local>> {
+        let guard = self.inner.lock().unwrap();
+        let record = archive::current(&guard.ads, store_number)?;
+        let end = DateTime::parse_from_rfc3339(&record.ad.end_date)
+            .ok()?
+            .with_timezone(&Utc);
+        let last_day = end.with_timezone(&Local).date_naive();
+        let next = last_day.succ_opt()?.and_hms_opt(0, 0, 0)?;
+        Local.from_local_datetime(&next).single()
+    }
+
+    /// True once the store's next ad week should have started, which is the only
+    /// moment a new ad is worth fetching.
+    pub fn ad_started(&self, settings: &Settings) -> bool {
+        match self.next_ad_start(&settings.store_number) {
+            Some(start) => Local::now() >= start,
+            None => true,
+        }
     }
 
     pub fn apply_refresh(

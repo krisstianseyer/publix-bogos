@@ -6,6 +6,7 @@ mod images;
 mod location;
 mod matching;
 mod model;
+mod scavio;
 mod stores;
 mod store;
 mod text;
@@ -266,6 +267,7 @@ fn validate_settings(settings: Settings) -> Result<Settings, String> {
         next.ad_display = "cards".into();
     }
     next.ad_columns = next.ad_columns.clamp(2, 3);
+    next.scavio_api_key = next.scavio_api_key.trim().to_string();
     Ok(next)
 }
 
@@ -442,7 +444,12 @@ async fn perform_refresh(
         store.end_refresh();
         return snapshot(store, db).await;
     }
-    let result = api::fetch_weekly_ad(&settings.store_number).await;
+    let key = settings.scavio_api_key.trim();
+    let result = if key.is_empty() {
+        api::fetch_weekly_ad(&settings.store_number).await
+    } else {
+        scavio::fetch_weekly_ad(key, &settings.store_number).await
+    };
     store.end_refresh();
 
     match result {
@@ -542,6 +549,13 @@ fn start_scheduler(app: AppHandle) {
             if !settings.auto_check {
                 continue;
             }
+            // A new ad only appears at the store's ad start (local midnight
+            // after the saved week ends), so nothing is fetched before then.
+            if !state.ad_started(&settings) {
+                continue;
+            }
+            // The interval setting paces retries: at the first tick after the
+            // ad start, and again while Scavio still serves last week's ad.
             let due = state
                 .hours_since_check()
                 .map(|hours| hours >= settings.check_interval_hours as f64)

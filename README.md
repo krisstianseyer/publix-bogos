@@ -110,6 +110,12 @@ search uses `https://services.publix.com/storelocator/api/v1/stores`. Neither
 needs an account or API key. The feeds are unofficial and may change without
 notice.
 
+Ad checks are timed to the store's ad start (local midnight after the saved ad
+week ends), not a fixed interval. An optional Scavio key in Settings switches
+the backend to [Scavio's Publix weekly-ad API](https://scavio.dev/publix-api),
+which costs one credit per store per check and returns parsed deal types and
+prices; with no key the app reads Publix directly.
+
 Publix runs two ad calendars at once: Thursday–Wednesday for Florida stores on
 Eastern time, Wednesday–Tuesday everywhere else. The store locator reports a
 store's calendar as `weeklyAd.breakDay`. Details, API fields and a one-request
