@@ -32,11 +32,12 @@ const items = computed(() => snapshot.value?.items ?? []);
 const bogoCount = computed(() => items.value.filter((item) => item.bogo).length);
 const display = computed(() => snapshot.value?.settings.adDisplay ?? "cards");
 const columns = computed(() => snapshot.value?.settings.adColumns ?? 2);
-const cardGrid = computed(() =>
-  columns.value === 3
-    ? "grid-cols-1 lg:grid-cols-3"
-    : "grid-cols-1 lg:grid-cols-2",
-);
+// Cards keep their width and pick up more columns as the window widens.
+const cardGridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${
+    columns.value === 3 ? 270 : 400
+  }px), 1fr))`,
+}));
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
@@ -221,7 +222,7 @@ function openHistory(item: BogoItem) {
     <div
       v-if="filtered.length && display === 'cards'"
       class="mt-4 grid gap-3"
-      :class="cardGrid"
+      :style="cardGridStyle"
     >
       <ItemCard v-for="item in filtered" :key="item.id" :item="item" />
     </div>

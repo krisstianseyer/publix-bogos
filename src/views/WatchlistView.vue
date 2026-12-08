@@ -75,11 +75,12 @@ function imageError(id: string) {
   imageFailed.value.add(id);
 }
 
-const cardGrid = computed(() =>
-  snapshot.value?.settings.adColumns === 3
-    ? "grid-cols-1 lg:grid-cols-3"
-    : "grid-cols-1 lg:grid-cols-2",
-);
+// Cards keep their width and pick up more columns as the window widens.
+const cardGridStyle = computed(() => ({
+  gridTemplateColumns: `repeat(auto-fill, minmax(min(100%, ${
+    snapshot.value?.settings.adColumns === 3 ? 270 : 400
+  }px), 1fr))`,
+}));
 </script>
 
 <template>
@@ -131,7 +132,7 @@ const cardGrid = computed(() =>
       </p>
     </div>
 
-    <div v-else class="mt-6 grid gap-3" :class="cardGrid">
+    <div v-else class="mt-6 grid gap-3" :style="cardGridStyle">
       <article
         v-for="watch in snapshot.watchlist"
         :key="watch.id"

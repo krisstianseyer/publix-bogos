@@ -396,7 +396,7 @@ function pickStore(store: StoreResult) {
               </button>
             </div>
             <p class="muted mt-1 text-[11px]">
-              Used by card layouts on the Weekly Ad and Watchlist pages.
+              Card layouts add more columns as the window widens.
             </p>
           </div>
         </div>

@@ -1,0 +1,11 @@
+{
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUcFdxSG9TTlgrblQ4bTk1dVA5UjZDTDRmNFQzVHJHRW85ZnRUKzNEQWp0QTFzZVJvRUcrYVF6QUJUbkMwYWhOc1NNK2c0aVpNb1d1bTV5RnFaY1Vzald1OUNRWXVzR1E4PQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk2Njg5NjE0CWZpbGU6UHVibGl4IEJPR09zXzEuMTIuMV94NjQtc2V0dXAuZXhlCXZlcnNpb246MS4xMi4xClpxOXJPbEhjKzNjT3FLYVFaNkU0UXptYjc4OE1HMU4zcU5TZFZuWXEvOThDZnNpL001Rk9leFk0QzRaQnZzSkN3R0hUSTVsWVNhOEhKK1kwSkx6K0JRPT0K",
+      "url": "https://github.com/krisstianseyer/publix-bogos/releases/download/v1.12.1/Publix.BOGOs_1.12.1_x64-setup.exe"
+    }
+  },
+  "pub_date": "2026-12-08T00:27:04Z",
+  "notes": "Card grids add columns as the window widens instead of staying at a fixed two or three.",
+  "version": "1.12.1"
+}

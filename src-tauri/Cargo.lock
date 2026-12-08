@@ -3064,7 +3064,7 @@ dependencies = [
 
 [[package]]
 name = "publix-bogos"
-version = "1.12.0"
+version = "1.12.1"
 dependencies = [
  "chrono",
  "libsql",
