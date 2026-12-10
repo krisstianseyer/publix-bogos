@@ -77,9 +77,9 @@ A manual refresh always pulls everything.
   price, and ALDI returns only a sale flag with a discount label. Their rows are
   therefore thinner than, say, a PetSmart or Kroger row, which carries the
   promotion as text.
-- **The Android background worker still checks Publix only.** The other
-  retailers need a Scavio key and a watchlist, so they are read when the app
-  runs rather than from the background job.
+- **The Android background worker reads every enabled retailer**, through the
+  same Rust readers the app uses, so it spends the same credits per run as an
+  in-app check. It needs a Scavio key and at least one watchlist entry.
 - **The ad week is real for feed retailers** and a rolling seven days for
   keyword retailers, whose search rows carry no validity window.
 - **Feeds are unofficial.** They can change or disappear without notice; a

@@ -39,7 +39,7 @@ object BackgroundChecks {
         "BOGO matches",
         NotificationManager.IMPORTANCE_DEFAULT,
       )
-    channel.description = "Watched products that land in the Publix weekly ad"
+    channel.description = "Watched products that go on sale at your stores"
     manager.createNotificationChannel(channel)
   }
 

@@ -1,6 +1,8 @@
 mod account;
 mod api;
 mod archive;
+#[cfg(target_os = "android")]
+mod bridge;
 mod db;
 mod images;
 mod location;

@@ -1,6 +1,6 @@
 [package]
 name = "publix-bogos"
-version = "1.13.0"
+version = "1.14.0"
 description = "Weekly Publix BOGO tracker with a watchlist and alerts"
 authors = ["Krisstian"]
 edition = "2024"
@@ -29,6 +29,10 @@ tauri-plugin-process = "2"
 
 [target.'cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))'.dependencies]
 tauri-plugin-single-instance = "2"
+
+# The Android background worker calls the retailer readers through JNI.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
 
 [profile.release]
 codegen-units = 1
