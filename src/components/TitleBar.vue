@@ -39,8 +39,8 @@ async function toggleMaximize() {
 
     <div class="muted truncate text-xs" data-tauri-drag-region>
       {{
-        snapshot?.ad
-          ? `Store ${snapshot.settings.storeNumber} · ${snapshot.ad.label}`
+        snapshot?.ads.length
+          ? `${snapshot.ads.length} stores · ${snapshot.ads[0].label}`
           : "No ad loaded yet"
       }}
     </div>

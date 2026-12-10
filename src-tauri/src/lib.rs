@@ -6,6 +6,7 @@ mod images;
 mod location;
 mod matching;
 mod model;
+mod retailers;
 mod scavio;
 mod stores;
 mod store;
@@ -87,16 +88,13 @@ async fn get_snapshot(
 }
 
 #[tauri::command]
-fn get_ads_info(state: tauri::State<'_, AppStore>, db: tauri::State<'_, DbHandle>) -> AdsInfo {
-    state.ads_info(&db.settings().store_number)
+fn get_ads_info(state: tauri::State<'_, AppStore>) -> AdsInfo {
+    state.ads_info()
 }
 
 #[tauri::command]
-fn get_history(
-    state: tauri::State<'_, AppStore>,
-    db: tauri::State<'_, DbHandle>,
-) -> Vec<model::ProductHistory> {
-    state.history(&db.settings().store_number)
+fn get_history(state: tauri::State<'_, AppStore>) -> Vec<model::ProductHistory> {
+    state.history()
 }
 
 #[tauri::command]
@@ -231,10 +229,14 @@ async fn save_settings(
     settings: Settings,
 ) -> Result<Snapshot, String> {
     let next = validate_settings(settings)?;
-    let previous_store = db.settings().store_number;
+    let previous = db.settings();
+    let shop_changed = previous.store_number != next.store_number
+        || previous.retailers != next.retailers
+        || previous.postal_code != next.postal_code
+        || previous.scavio_api_key != next.scavio_api_key;
     db.save_settings(next.clone()).await?;
     state.save_mirror(&db.settings(), &db.watchlist());
-    if previous_store != next.store_number {
+    if shop_changed {
         let handle = app.clone();
         tauri::async_runtime::spawn(async move {
             let state = handle.state::<AppStore>();
@@ -268,6 +270,31 @@ fn validate_settings(settings: Settings) -> Result<Settings, String> {
     }
     next.ad_columns = next.ad_columns.clamp(2, 3);
     next.scavio_api_key = next.scavio_api_key.trim().to_string();
+    next.postal_code = next.postal_code.trim().to_string();
+    if next.postal_code.len() > 10
+        || !next
+            .postal_code
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == ' ' || c == '-')
+    {
+        return Err("Enter a valid ZIP code.".into());
+    }
+    let mut seen = std::collections::HashSet::new();
+    next.retailers = next
+        .retailers
+        .into_iter()
+        .filter(|config| {
+            retailers::spec(&config.id)
+                .map(|spec| spec.kind != retailers::Kind::Publix)
+                .unwrap_or(false)
+        })
+        .filter(|config| seen.insert(config.id.clone()))
+        .map(|mut config| {
+            config.store_id = config.store_id.trim().to_string();
+            config.store_label = config.store_label.trim().to_string();
+            config
+        })
+        .collect();
     Ok(next)
 }
 
@@ -439,31 +466,69 @@ async fn perform_refresh(
     }
     let settings = db.settings();
     let watchlist = db.watchlist();
-    // Automatic checks reuse the saved ad until its week ends; manual refreshes always pull.
-    if !force && store.ad_is_current(&settings.store_number) {
+    // Automatic checks reuse the saved offers until every shop's week ends;
+    // manual refreshes always pull.
+    if !force && store.ads_are_current(&settings) {
         store.end_refresh();
         return snapshot(store, db).await;
     }
-    let key = settings.scavio_api_key.trim();
-    let result = if key.is_empty() {
-        api::fetch_weekly_ad(&settings.store_number).await
-    } else {
-        scavio::fetch_weekly_ad(key, &settings.store_number).await
-    };
-    store.end_refresh();
 
-    match result {
-        Ok(items) => {
-            let ad = store::build_ad(&items, &settings.store_number);
-            let notes = store.apply_refresh(items, ad, &settings, &watchlist);
-            send_notifications(app, &settings, notes);
-            emit_snapshot(app, store, db).await
-        }
-        Err(message) => {
-            store.mark_error(&message);
-            emit_snapshot(app, store, db).await
+    let key = settings.scavio_api_key.trim().to_string();
+    let zip = settings.postal_code.trim().to_string();
+    let terms = retailers::search_terms(&watchlist, 3);
+    let mut fresh: Vec<(model::AdInfo, Vec<model::BogoItem>)> = Vec::new();
+    let mut errors: Vec<String> = Vec::new();
+
+    for spec in retailers::enabled(&settings) {
+        let shop = retailers::shop_store(&settings, spec.id);
+        let result = if spec.kind == retailers::Kind::Publix {
+            if key.is_empty() {
+                api::fetch_weekly_ad(&settings.store_number).await
+            } else {
+                scavio::fetch_weekly_ad(&key, &settings.store_number).await
+            }
+        } else {
+            let ctx = retailers::Ctx {
+                api_key: &key,
+                store: &shop,
+                zip: &zip,
+                terms: &terms,
+            };
+            retailers::fetch(spec, &ctx).await
+        };
+        match result {
+            Ok(items) => {
+                if items.is_empty() {
+                    continue;
+                }
+                match store::build_ad(&items, spec.id, &shop) {
+                    Some(ad) => fresh.push((ad, items)),
+                    None => errors.push(format!("{}: no dated offers came back.", spec.name)),
+                }
+            }
+            Err(message) => errors.push(message),
         }
     }
+    store.end_refresh();
+
+    if fresh.is_empty() {
+        let message = if errors.is_empty() {
+            "No offers came back. Check the retailers and stores in Settings.".to_string()
+        } else {
+            errors.join(" · ")
+        };
+        store.mark_error(&message);
+        return emit_snapshot(app, store, db).await;
+    }
+
+    let notes = store.apply_refresh(fresh, &settings, &watchlist);
+    // One retailer failing must not hide the ones that worked, so the error is
+    // reported next to the offers that did arrive.
+    if !errors.is_empty() {
+        store.mark_error(&errors.join(" · "));
+    }
+    send_notifications(app, &settings, notes);
+    emit_snapshot(app, store, db).await
 }
 
 #[cfg(desktop)]
@@ -603,7 +668,7 @@ pub fn run() {
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             let account = AccountHandle::open(app.handle())
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
-            let titles = store.titles(&db.settings().store_number);
+            let titles = store.titles();
             tauri::async_runtime::block_on(db.upgrade_product_watches(&titles))
                 .map_err(|e| Box::<dyn std::error::Error>::from(e))?;
             store.save_mirror(&db.settings(), &db.watchlist());

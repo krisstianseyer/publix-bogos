@@ -1,18 +1,26 @@
 # Publix BOGOs
 
 Windows and Android app that pulls the current Publix weekly ad and tells you
-when the products you watch appear in it.
+when the products you watch appear in it. With a Scavio key it also follows the
+deals, coupons and promos of eleven other chains: Kroger, Costco, Dollar
+General, Whole Foods Market, PetSmart, Petco, Walgreens, CVS, Target, Walmart
+and ALDI.
 
 This is a personal project shared as open source. It is not affiliated with or
 endorsed by Publix Super Markets, Inc. Publix, the Publix logo and related
-marks are trademarks of Publix Super Markets, Inc.
+marks are trademarks of Publix Super Markets, Inc. The retailers above are
+trademarks of their own owners.
 
 ## What it does
 
 - Fetches the weekly ad for your Publix store from Publix's public savings
   service.
+- Optionally reads the offers of eleven other chains through Scavio: five have a
+  real deals feed, and six are searched from your watchlist because they publish
+  no promotions feed.
 - Lists every product in the ad, with buy-one-get-one offers first and clearly
   labelled.
+- Filters the list by retailer when more than one store is on.
 - Lets you watch any product straight from its card; watches stay until you
   remove them, across ad weeks.
 - Matches the ad against your watchlist and shows the matches in-app.
@@ -120,6 +128,18 @@ Publix runs two ad calendars at once: Thursday–Wednesday for Florida stores on
 Eastern time, Wednesday–Tuesday everywhere else. The store locator reports a
 store's calendar as `weeklyAd.breakDay`. Details, API fields and a one-request
 check: [docs/publix-ad-calendar.md](./docs/publix-ad-calendar.md).
+
+## Other retailers
+
+The other eleven chains are read through Scavio, which costs credits per call,
+so each one is only listed when it publishes offers the app can read. Five have
+a deals or coupon endpoint (Kroger, Costco, Dollar General, Whole Foods,
+PetSmart). Six publish no promotions feed at all (Petco, Walgreens, CVS, Target,
+Walmart, ALDI), so the app searches your watchlist there and keeps only the rows
+that carry a promotion, a coupon, a struck-through price or a sale flag.
+
+Which retailer needs a store number, what each one returns, what a check costs
+and where the limits are: [docs/retailers.md](./docs/retailers.md).
 
 ## License
 

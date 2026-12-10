@@ -12,6 +12,7 @@ import type {
   AdsInfo,
   BogoItem,
   ProductHistory,
+  RetailerInfo,
   Settings,
   Snapshot,
   StoreResult,
@@ -123,14 +124,17 @@ export function openProduct(product: ProductHistory) {
  */
 export async function openItemHistory(item: BogoItem) {
   await loadHistory();
-  const key = productKey(item.title);
+  const key = `${item.retailer}|${productKey(item.title)}`;
   const archived = (history.value ?? []).find((product) => product.key === key);
   if (archived) {
     detail.value = archived;
     return;
   }
   const week = {
-    label: snapshot.value?.ad?.label ?? "This week",
+    retailer: item.retailer,
+    label:
+      snapshot.value?.ads.find((ad) => ad.retailer === item.retailer)?.label ??
+      "This week",
     endDate: item.endDate,
     deal: item.deal,
     saving: item.additionalInfo,
@@ -138,6 +142,7 @@ export async function openItemHistory(item: BogoItem) {
   };
   detail.value = {
     key,
+    retailer: item.retailer,
     title: item.title,
     brand: item.brand,
     department: item.department,
@@ -149,6 +154,16 @@ export async function openItemHistory(item: BogoItem) {
     bestSaving: item.additionalInfo || null,
     weeks: [week],
   };
+}
+
+/** The display name of a retailer id, falling back to the id itself. */
+export function retailerName(id: string): string {
+  return snapshot.value?.retailers.find((r) => r.id === id)?.name ?? id;
+}
+
+/** Every retailer the user turned on. */
+export function activeRetailers(): RetailerInfo[] {
+  return (snapshot.value?.retailers ?? []).filter((retailer) => retailer.enabled);
 }
 
 /** Product images go through the backend, which keeps a copy on disk. */

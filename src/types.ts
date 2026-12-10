@@ -23,10 +23,25 @@ export interface Settings {
   adColumns: 2 | 3;
   /** Optional Scavio key; when set, ads come from Scavio instead of Publix. */
   scavioApiKey: string;
+  /** Postal code, used to price the retailers that work from one. */
+  postalCode: string;
+  /** One row per retailer beyond Publix; Publix keeps `storeNumber`. */
+  retailers: RetailerConfig[];
+}
+
+export interface RetailerConfig {
+  id: string;
+  enabled: boolean;
+  /** Store number, warehouse id or ZIP, as that retailer's endpoint wants it. */
+  storeId: string;
+  /** Human label for the store, when the app resolved one. */
+  storeLabel: string;
 }
 
 export interface BogoItem {
   id: string;
+  /** Retailer id this offer came from: "publix", "kroger", and so on. */
+  retailer: string;
   title: string;
   brand: string;
   deal: string;
@@ -56,6 +71,7 @@ export interface WatchItem {
 }
 
 export interface ProductWeek {
+  retailer: string;
   label: string;
   endDate: string;
   deal: string;
@@ -65,6 +81,7 @@ export interface ProductWeek {
 
 export interface ProductHistory {
   key: string;
+  retailer: string;
   title: string;
   brand: string;
   department: string;
@@ -78,6 +95,7 @@ export interface ProductHistory {
 }
 
 export interface AdInfo {
+  retailer: string;
   label: string;
   startDate: string;
   endDate: string;
@@ -88,6 +106,7 @@ export interface AdInfo {
 
 export interface AdSummary {
   id: string;
+  retailer: string;
   label: string;
   storeNumber: string;
   endDate: string;
@@ -104,13 +123,30 @@ export interface AdsInfo {
   ads: AdSummary[];
 }
 
+export interface RetailerInfo {
+  id: string;
+  name: string;
+  /** "publix", "feed" or "keyword". */
+  kind: "publix" | "feed" | "keyword";
+  /** "none", "optional" or "required". */
+  storeHint: "none" | "optional" | "required";
+  /** One line of help text. */
+  note: string;
+  enabled: boolean;
+  /** Current store id / ZIP text. */
+  storeId: string;
+  storeLabel: string;
+}
+
 export interface Snapshot {
   version: string;
   imageBase: string;
   settings: Settings;
   watchlist: WatchItem[];
   items: BogoItem[];
-  ad: AdInfo | null;
+  /** Every current ad, one per retailer that returned offers. */
+  ads: AdInfo[];
+  retailers: RetailerInfo[];
   lastChecked: string | null;
   lastCheckedLabel: string;
   error: string | null;

@@ -47,9 +47,30 @@ pub struct Settings {
     pub ad_display: String,
     #[serde(default = "default_ad_columns")]
     pub ad_columns: u32,
-    /// Optional Scavio key. When set, ads come from Scavio instead of Publix.
+    /// Optional Scavio key. Publix works without it; the other retailers do not.
     #[serde(default)]
     pub scavio_api_key: String,
+    /// Postal code, used to price the retailers that work from one.
+    #[serde(default)]
+    pub postal_code: String,
+    /// One row per retailer beyond Publix; Publix keeps `store_number`.
+    #[serde(default)]
+    pub retailers: Vec<RetailerConfig>,
+}
+
+/// A retailer the user turned on, with the store it is read from.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetailerConfig {
+    pub id: String,
+    #[serde(default)]
+    pub enabled: bool,
+    /// Store number, warehouse id or ZIP, as that retailer's endpoint wants it.
+    #[serde(default)]
+    pub store_id: String,
+    /// Human label for the store, when the app resolved one.
+    #[serde(default)]
+    pub store_label: String,
 }
 
 fn default_true() -> bool {
@@ -81,6 +102,8 @@ impl Default for Settings {
             ad_display: default_ad_display(),
             ad_columns: default_ad_columns(),
             scavio_api_key: String::new(),
+            postal_code: String::new(),
+            retailers: Vec::new(),
         }
     }
 }
@@ -117,6 +140,9 @@ pub struct BogoItem {
     pub requires_coupon: bool,
     #[serde(default)]
     pub bogo: bool,
+    /// Retailer id this offer came from: "publix", "kroger", and so on.
+    #[serde(default)]
+    pub retailer: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -140,6 +166,7 @@ fn default_watch_kind() -> String {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProductWeek {
+    pub retailer: String,
     pub label: String,
     pub end_date: String,
     pub deal: String,
@@ -152,6 +179,7 @@ pub struct ProductWeek {
 #[serde(rename_all = "camelCase")]
 pub struct ProductHistory {
     pub key: String,
+    pub retailer: String,
     pub title: String,
     pub brand: String,
     pub department: String,
@@ -167,6 +195,9 @@ pub struct ProductHistory {
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct AdInfo {
+    /// Empty in ads archived before retailers existed, which means Publix.
+    #[serde(default)]
+    pub retailer: String,
     pub label: String,
     pub start_date: String,
     pub end_date: String,
@@ -179,6 +210,7 @@ pub struct AdInfo {
 #[serde(rename_all = "camelCase")]
 pub struct AdSummary {
     pub id: String,
+    pub retailer: String,
     pub label: String,
     pub store_number: String,
     pub end_date: String,
@@ -206,6 +238,22 @@ pub struct ItemView {
     pub matched_watch_names: Vec<String>,
 }
 
+/// A retailer as the frontend draws it.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RetailerInfo {
+    pub id: String,
+    pub name: String,
+    /// "publix", "feed" or "keyword".
+    pub kind: String,
+    /// "none", "optional" or "required".
+    pub store_hint: String,
+    pub note: String,
+    pub enabled: bool,
+    pub store_id: String,
+    pub store_label: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Snapshot {
@@ -215,7 +263,9 @@ pub struct Snapshot {
     pub settings: Settings,
     pub watchlist: Vec<WatchItem>,
     pub items: Vec<ItemView>,
-    pub ad: Option<AdInfo>,
+    /// Every current ad, one per retailer that returned offers.
+    pub ads: Vec<AdInfo>,
+    pub retailers: Vec<RetailerInfo>,
     pub last_checked: Option<String>,
     pub last_checked_label: String,
     pub error: Option<String>,

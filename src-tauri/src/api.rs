@@ -175,6 +175,7 @@ pub async fn fetch_weekly_ad(store: &str) -> Result<Vec<BogoItem>, String> {
             sneak_peek: raw.is_sneak_peek,
             requires_coupon: requires_coupon(&deal),
             bogo,
+            retailer: "publix".into(),
         });
     }
 

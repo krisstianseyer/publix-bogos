@@ -8,6 +8,7 @@ import {
   loadHistory,
   openProduct,
   refresh,
+  retailerName,
   snapshot,
 } from "../store";
 import type { ProductHistory } from "../types";
@@ -19,6 +20,8 @@ const failed = ref(new Set<string>());
 onMounted(loadHistory);
 watch(() => snapshot.value?.lastChecked, loadHistory);
 watch(() => snapshot.value?.settings.storeNumber, loadHistory);
+// A different set of retailers also means a different archive.
+watch(() => snapshot.value?.ads.length, loadHistory);
 
 const products = computed(() => history.value ?? []);
 
@@ -78,7 +81,7 @@ async function runRefresh() {
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div class="min-w-0 flex-1">
         <p class="muted text-[11px] font-medium uppercase tracking-wider">
-          Saved ad archive · Store {{ snapshot?.settings.storeNumber }}
+          Saved ad archive · all stores
         </p>
         <h1
           class="mt-1 text-[22px] font-semibold leading-tight tracking-tight sm:text-[28px]"
@@ -193,7 +196,10 @@ async function runRefresh() {
           <p v-if="meta(product)" class="muted mt-0.5 truncate text-xs">
             {{ meta(product) }}
           </p>
-          <p class="muted mt-1 truncate text-[11px]">{{ latest(product) }}</p>
+          <p class="muted mt-1 truncate text-[11px]">
+            <span class="uppercase tracking-wide">{{ retailerName(product.retailer) }}</span>
+            · {{ latest(product) }}
+          </p>
         </div>
 
         <div class="flex shrink-0 items-center gap-1">

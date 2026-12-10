@@ -142,6 +142,7 @@ fn to_item(raw: &RawItem, ad_start: Option<NaiveDate>, ad_end: Option<NaiveDate>
         sneak_peek: promotion.to_ascii_lowercase().contains("sneak"),
         requires_coupon: requires_coupon(&deal),
         bogo,
+        retailer: "publix".into(),
         title,
     })
 }

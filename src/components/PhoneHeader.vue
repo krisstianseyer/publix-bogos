@@ -21,10 +21,10 @@ import { aboutOpen, busy, refresh, snapshot } from "../store";
         </p>
         <p class="muted truncate text-[11px] leading-tight">
           {{
-            snapshot?.ad
-              ? `Store ${snapshot.settings.storeNumber} · ${snapshot.ad.label}`
+            snapshot?.ads.length
+              ? `${snapshot.ads.length} stores · ${snapshot.ads[0].label}`
               : snapshot
-                ? `Store ${snapshot.settings.storeNumber} · no ad yet`
+                ? "no ad yet"
                 : "Loading…"
           }}
         </p>

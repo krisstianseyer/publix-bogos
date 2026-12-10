@@ -54,14 +54,32 @@ fn end_key(record: &AdRecord) -> DateTime<Utc> {
         .unwrap_or_else(epoch)
 }
 
+/// Publix ads archived before other retailers existed carry no id.
+pub fn retailer_of(ad: &AdInfo) -> &str {
+    if ad.retailer.is_empty() {
+        "publix"
+    } else {
+        &ad.retailer
+    }
+}
+
+fn same_shop(a: &AdInfo, b: &AdInfo) -> bool {
+    retailer_of(a) == retailer_of(b) && a.store_number == b.store_number
+}
+
 fn record_id(record: &AdRecord) -> String {
-    format!("{}|{}", record.ad.store_number, record.ad.end_date)
+    format!(
+        "{}|{}|{}",
+        retailer_of(&record.ad),
+        record.ad.store_number,
+        record.ad.end_date
+    )
 }
 
 /// Replace the saved copy of the same ad week, or add it to the archive.
 pub fn upsert(ads: &mut Vec<AdRecord>, record: AdRecord) {
     if let Some(slot) = ads.iter_mut().find(|saved| {
-        saved.ad.store_number == record.ad.store_number && saved.ad.end_date == record.ad.end_date
+        same_shop(&saved.ad, &record.ad) && saved.ad.end_date == record.ad.end_date
     }) {
         *slot = record;
     } else {
@@ -69,10 +87,15 @@ pub fn upsert(ads: &mut Vec<AdRecord>, record: AdRecord) {
     }
 }
 
-/// The ad the app is currently showing: the latest fetch for this store.
-pub fn current<'a>(ads: &'a [AdRecord], store: &str) -> Option<&'a AdRecord> {
+/// The ad the app is currently showing: the latest fetch for one shop.
+pub fn current<'a>(ads: &'a [AdRecord], retailer: &str, store: &str) -> Option<&'a AdRecord> {
+    let want = if retailer.is_empty() {
+        "publix"
+    } else {
+        retailer
+    };
     ads.iter()
-        .filter(|record| record.ad.store_number == store)
+        .filter(|record| retailer_of(&record.ad) == want && record.ad.store_number == store)
         .max_by_key(|record| parse(&record.ad.fetched_at).unwrap_or_else(epoch))
 }
 
@@ -128,12 +151,18 @@ pub fn purge(
     before - ads.len()
 }
 
-pub fn summaries(ads: &[AdRecord], store: &str) -> Vec<AdSummary> {
-    let current_id = current(ads, store).map(record_id);
+pub fn summaries(ads: &[AdRecord]) -> Vec<AdSummary> {
+    let latest = |record: &AdRecord| {
+        ads.iter()
+            .filter(|other| same_shop(&other.ad, &record.ad))
+            .max_by_key(|other| parse(&other.ad.fetched_at).unwrap_or_else(epoch))
+            .map(record_id)
+    };
     let mut list: Vec<AdSummary> = ads
         .iter()
         .map(|record| AdSummary {
             id: record_id(record),
+            retailer: retailer_of(&record.ad).to_string(),
             label: record.ad.label.clone(),
             store_number: record.ad.store_number.clone(),
             end_date: record.ad.end_date.clone(),
@@ -142,19 +171,19 @@ pub fn summaries(ads: &[AdRecord], store: &str) -> Vec<AdSummary> {
             bytes: serde_json::to_vec(record)
                 .map(|value| value.len() as u64)
                 .unwrap_or(0),
-            current: current_id.as_ref() == Some(&record_id(record)),
+            current: latest(record).as_ref() == Some(&record_id(record)),
         })
         .collect();
     list.sort_by_key(|summary| Reverse(parse(&summary.end_date).unwrap_or_else(epoch)));
     list
 }
 
-pub fn info(path: &Path, ads: &[AdRecord], store: &str) -> AdsInfo {
+pub fn info(path: &Path, ads: &[AdRecord]) -> AdsInfo {
     AdsInfo {
         count: ads.len(),
         total_bytes: fs::metadata(path).map(|meta| meta.len()).unwrap_or(0),
         file_path: path.display().to_string(),
-        ads: summaries(ads, store),
+        ads: summaries(ads),
     }
 }
 
@@ -204,10 +233,10 @@ mod tests {
             record("1234", "2026-12-09T23:59:59Z", "2026-12-20T00:00:00Z"),
         ];
         assert_eq!(
-            current(&ads, "1009").map(record_id).unwrap(),
-            "1009|2026-12-16T23:59:59Z"
+            current(&ads, "publix", "1009").map(record_id).unwrap(),
+            "publix|1009|2026-12-16T23:59:59Z"
         );
-        assert!(current(&ads, "5555").is_none());
+        assert!(current(&ads, "publix", "5555").is_none());
     }
 
     #[test]
@@ -269,7 +298,7 @@ mod tests {
             record("1009", "2026-12-02T23:59:59Z", "2026-11-27T00:00:00Z"),
             record("1009", "2026-12-09T23:59:59Z", "2026-12-04T00:00:00Z"),
         ];
-        let list = summaries(&ads, "1009");
+        let list = summaries(&ads);
         assert_eq!(list.len(), 2);
         assert!(list[0].current);
         assert!(!list[1].current);

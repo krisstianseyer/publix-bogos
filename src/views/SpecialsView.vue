@@ -18,6 +18,7 @@ import {
   openItemHistory,
   refresh,
   removeWatch,
+  retailerName,
   snapshot,
 } from "../store";
 import type { BogoItem } from "../types";
@@ -27,8 +28,19 @@ const matchesOnly = ref(false);
 const includeCoupons = ref(true);
 const imageFailed = ref(new Set<string>());
 const watchPending = ref<string | null>(null);
+// null means "All"; otherwise only that retailer's offers are shown.
+const retailerFilter = ref<string | null>(null);
 
 const items = computed(() => snapshot.value?.items ?? []);
+const ads = computed(() => snapshot.value?.ads ?? []);
+const adLabels = computed(() => ads.value.map((ad) => ad.label).join(" · "));
+// Retailers that actually have offers in the current list, in the order they
+// first appear, so the chips match what is on screen.
+const retailerIds = computed(() => {
+  const seen = new Set<string>();
+  for (const item of items.value) if (item.retailer) seen.add(item.retailer);
+  return [...seen];
+});
 const bogoCount = computed(() => items.value.filter((item) => item.bogo).length);
 const display = computed(() => snapshot.value?.settings.adDisplay ?? "cards");
 const columns = computed(() => snapshot.value?.settings.adColumns ?? 2);
@@ -43,6 +55,9 @@ const filtered = computed(() => {
   const q = query.value.trim().toLowerCase();
   return items.value
     .filter((item) => {
+      if (retailerFilter.value && item.retailer !== retailerFilter.value) {
+        return false;
+      }
       if (matchesOnly.value && item.matchedWatchIds.length === 0) return false;
       if (!includeCoupons.value && item.requiresCoupon) return false;
       if (!q) return true;
@@ -105,7 +120,11 @@ function openHistory(item: BogoItem) {
     <div class="flex flex-wrap items-start justify-between gap-4">
       <div>
         <p class="muted text-[11px] font-medium uppercase tracking-wider">
-          Publix weekly ad · Store {{ snapshot?.settings.storeNumber }}
+          {{
+            ads.length
+              ? `${ads.length} stores · ${ads[0].label}`
+              : "All retailers"
+          }}
         </p>
         <h1
           class="mt-1 text-[22px] font-semibold leading-tight tracking-tight sm:text-[28px]"
@@ -113,11 +132,11 @@ function openHistory(item: BogoItem) {
           This week's ad
         </h1>
         <p class="muted mt-1 text-sm">
-          <template v-if="snapshot?.ad">
-            Ad week {{ snapshot.ad.label }} · {{ items.length }} products ·
+          <template v-if="ads.length">
+            {{ adLabels }} · {{ items.length }} products ·
             {{ bogoCount }} buy-one-get-one
           </template>
-          <template v-else> No ad data yet — refresh to pull this week's ad. </template>
+          <template v-else> No offers yet — refresh to pull this week's offers. </template>
         </p>
       </div>
       <button
@@ -215,6 +234,51 @@ function openHistory(item: BogoItem) {
         @click="includeCoupons = !includeCoupons"
       >
         {{ includeCoupons ? "Coupons included" : "Coupons excluded" }}
+      </button>
+    </div>
+
+    <!-- Retailer filter -->
+    <div
+      v-if="retailerIds.length"
+      class="mt-3 flex flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Filter deals by retailer"
+    >
+      <button
+        class="btn h-8 border px-3 text-xs"
+        :class="
+          retailerFilter === null
+            ? 'border-transparent font-semibold'
+            : 'border-[var(--border)] muted'
+        "
+        :style="
+          retailerFilter === null
+            ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+            : undefined
+        "
+        :aria-pressed="retailerFilter === null"
+        @click="retailerFilter = null"
+      >
+        All
+      </button>
+      <button
+        v-for="id in retailerIds"
+        :key="id"
+        class="btn h-8 border px-3 text-xs"
+        :class="
+          retailerFilter === id
+            ? 'border-transparent font-semibold'
+            : 'border-[var(--border)] muted'
+        "
+        :style="
+          retailerFilter === id
+            ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+            : undefined
+        "
+        :aria-pressed="retailerFilter === id"
+        @click="retailerFilter = id"
+      >
+        {{ retailerName(id) }}
       </button>
     </div>
 

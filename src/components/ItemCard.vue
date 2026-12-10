@@ -8,18 +8,25 @@ import {
 } from "@lucide/vue";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import {
+  activeRetailers,
   addWatch,
   imageSrc,
   openItemHistory,
   removeWatch,
+  retailerName,
   snapshot,
 } from "../store";
 import type { BogoItem } from "../types";
 
-const props = defineProps<{ item: BogoItem }>();
+const props = defineProps<{ item: BogoItem; showRetailer?: boolean }>();
 const imageFailed = ref(false);
 const imageFromNetwork = ref(false);
 const pending = ref(false);
+// One retailer needs no label; several do, so the cards stay readable.
+const retailerVisible = computed(
+  () => props.showRetailer || activeRetailers().length > 1,
+);
+const retailerLabel = computed(() => retailerName(props.item.retailer));
 const imageSource = computed(() => {
   if (imageFromNetwork.value) return props.item.imageUrl;
   return imageSrc(props.item.imageUrl);
@@ -123,6 +130,12 @@ function openHistory() {
       </h3>
 
       <p class="muted mt-0.5 truncate text-xs">
+        <span v-if="retailerVisible" class="text-[10px] uppercase tracking-wide">
+          {{ retailerLabel }}
+        </span>
+        <span v-if="retailerVisible && (item.brand || item.department || dates)">
+          ·
+        </span>
         <span v-if="item.brand">{{ item.brand }}</span>
         <span v-if="item.brand && item.department"> · </span>
         <span v-if="item.department">{{ item.department }}</span>

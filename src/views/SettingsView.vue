@@ -37,6 +37,7 @@ import {
   purgeAds,
   quit,
   refresh,
+  retailerName,
   saveSettings,
   snapshot,
   testNotification,
@@ -44,6 +45,8 @@ import {
 import type {
   AdDisplay,
   PurgeMode,
+  RetailerConfig,
+  RetailerInfo,
   Settings,
   StoreResult,
   ThemeMode,
@@ -51,6 +54,7 @@ import type {
 
 const settings = computed(() => snapshot.value?.settings);
 const storeNumber = ref(settings.value?.storeNumber ?? "");
+const postalCode = ref(settings.value?.postalCode ?? "");
 const scavioKey = ref(settings.value?.scavioApiKey ?? "");
 
 onMounted(loadAds);
@@ -86,6 +90,13 @@ watch(
   () => snapshot.value?.settings.storeNumber,
   (value) => {
     if (value !== undefined) storeNumber.value = value;
+  },
+);
+
+watch(
+  () => snapshot.value?.settings.postalCode,
+  (value) => {
+    if (value !== undefined) postalCode.value = value;
   },
 );
 
@@ -136,6 +147,67 @@ function commitStore() {
   }
   update({ storeNumber: value });
   notify(`Pulling the ad for store ${value}…`);
+}
+
+function commitPostalCode() {
+  const value = postalCode.value.trim();
+  if (value === (settings.value?.postalCode ?? "")) return;
+  update({ postalCode: value });
+}
+
+/** Every retailer but Publix, which keeps its own store picker above. */
+const otherRetailers = computed(() =>
+  (snapshot.value?.retailers ?? []).filter(
+    (retailer) => retailer.kind !== "publix",
+  ),
+);
+
+/** Replace one saved retailer entry, creating it when it is missing. */
+function withRetailer(
+  retailer: RetailerInfo,
+  patch: Partial<RetailerConfig>,
+): RetailerConfig[] {
+  const current = settings.value?.retailers ?? [];
+  const existing = current.find((entry) => entry.id === retailer.id);
+  if (existing) {
+    return current.map((entry) =>
+      entry.id === retailer.id ? { ...entry, ...patch } : entry,
+    );
+  }
+  return [
+    ...current,
+    {
+      id: retailer.id,
+      enabled: false,
+      storeId: "",
+      storeLabel: "",
+      ...patch,
+    },
+  ];
+}
+
+function setRetailerEnabled(retailer: RetailerInfo, enabled: boolean) {
+  update({ retailers: withRetailer(retailer, { enabled }) });
+  notify(
+    enabled
+      ? `${retailer.name} offers are on.`
+      : `${retailer.name} offers are off.`,
+  );
+}
+
+function commitRetailerStore(retailer: RetailerInfo, event: Event) {
+  const value = (event.target as HTMLInputElement).value.trim();
+  const current = settings.value?.retailers.find(
+    (entry) => entry.id === retailer.id,
+  );
+  if (value === (current?.storeId ?? "") || value === retailer.storeId) return;
+  update({ retailers: withRetailer(retailer, { storeId: value }) });
+}
+
+function storePlaceholder(hint: RetailerInfo["storeHint"]): string {
+  return hint === "required"
+    ? "Store number (required)"
+    : "Store number (optional)";
 }
 
 const themes: { id: ThemeMode; label: string }[] = [
@@ -336,6 +408,63 @@ function pickStore(store: StoreResult) {
             >Last checked {{ snapshot?.lastCheckedLabel }}</span
           >
         </div>
+      </section>
+
+      <!-- Stores & retailers -->
+      <section class="card p-4 sm:p-5">
+        <div class="flex items-center gap-2">
+          <Store :size="17" :stroke-width="1.7" />
+          <h2 class="text-[15px] font-semibold">Stores &amp; retailers</h2>
+        </div>
+
+        <div class="mt-4 flex flex-col gap-1.5">
+          <label class="text-xs font-medium" for="postal-code">ZIP code</label>
+          <input
+            id="postal-code"
+            v-model="postalCode"
+            class="input h-9 sm:max-w-xs"
+            maxlength="10"
+            @blur="commitPostalCode"
+            @keydown.enter="commitPostalCode"
+          />
+          <span class="muted text-[11px]"
+            >Used for the retailers that price offers by store</span
+          >
+        </div>
+
+        <div class="mt-4 flex flex-col gap-4">
+          <div
+            v-for="retailer in otherRetailers"
+            :key="retailer.id"
+            class="flex flex-col gap-1.5 border-t border-[var(--border)] pt-4 first:border-t-0 first:pt-0"
+          >
+            <label class="flex items-start justify-between gap-4">
+              <span class="min-w-0">
+                <span class="block text-sm">{{ retailer.name }}</span>
+                <span class="muted block text-[11px]">{{ retailer.note }}</span>
+              </span>
+              <Toggle
+                :model-value="retailer.enabled"
+                :label="retailer.name"
+                @update:model-value="setRetailerEnabled(retailer, $event)"
+              />
+            </label>
+            <input
+              v-if="retailer.storeHint !== 'none'"
+              class="input h-9"
+              :value="retailer.storeId"
+              :placeholder="storePlaceholder(retailer.storeHint)"
+              :aria-label="`${retailer.name} store`"
+              @blur="commitRetailerStore(retailer, $event)"
+              @keydown.enter="commitRetailerStore(retailer, $event)"
+            />
+          </div>
+        </div>
+
+        <p v-if="!settings.scavioApiKey" class="muted mt-4 text-[11px]">
+          Every retailer besides Publix needs a Scavio API key — add one under
+          Ad &amp; checks above.
+        </p>
       </section>
 
       <!-- Weekly ad layout -->
@@ -655,7 +784,8 @@ function pickStore(store: StoreResult) {
                 <span v-if="ad.current" class="muted">· current</span>
               </p>
               <p class="muted truncate text-[11px]">
-                Store {{ ad.storeNumber }} · {{ ad.total }} products · saved
+                {{ retailerName(ad.retailer) || "Publix" }} · Store
+                {{ ad.storeNumber }} · {{ ad.total }} products · saved
                 {{ savedLabel(ad.fetchedAt) }}
               </p>
             </div>
@@ -763,7 +893,7 @@ function pickStore(store: StoreResult) {
           <p class="muted">
             Ad week
             <span class="text-[var(--text)]">{{
-              snapshot?.ad?.label ?? "—"
+              snapshot?.ads[0]?.label ?? "—"
             }}</span>
           </p>
           <p class="muted">

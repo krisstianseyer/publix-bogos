@@ -54,7 +54,9 @@ CREATE TABLE IF NOT EXISTS settings (
   update_interval_hours INTEGER NOT NULL,
   ad_display TEXT NOT NULL DEFAULT 'cards',
   ad_columns INTEGER NOT NULL DEFAULT 2,
-  scavio_api_key TEXT NOT NULL DEFAULT ''
+  scavio_api_key TEXT NOT NULL DEFAULT '',
+  postal_code TEXT NOT NULL DEFAULT '',
+  retailers TEXT NOT NULL DEFAULT '[]'
 );
 CREATE TABLE IF NOT EXISTS watches (
   id TEXT PRIMARY KEY,
@@ -68,14 +70,14 @@ CREATE TABLE IF NOT EXISTS watches (
 const SETTINGS_COLUMNS: &str = "SELECT store_number, check_interval_hours, notifications_enabled, \
      close_to_tray, auto_check, theme, accent, font_family, font_size, zoom, purge_mode, \
      purge_keep_ads, purge_after_days, auto_update, update_interval_hours, \
-     ad_display, ad_columns, scavio_api_key FROM settings WHERE id = 1";
+     ad_display, ad_columns, scavio_api_key, postal_code, retailers FROM settings WHERE id = 1";
 
 const SETTINGS_UPSERT: &str = "INSERT INTO settings (
         id, store_number, check_interval_hours, notifications_enabled, close_to_tray,
         auto_check, theme, accent, font_family, font_size, zoom, purge_mode,
         purge_keep_ads, purge_after_days, auto_update, update_interval_hours,
-        ad_display, ad_columns, scavio_api_key
-     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ad_display, ad_columns, scavio_api_key, postal_code, retailers
+     ) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      ON CONFLICT(id) DO UPDATE SET
         store_number = excluded.store_number,
         check_interval_hours = excluded.check_interval_hours,
@@ -94,7 +96,9 @@ const SETTINGS_UPSERT: &str = "INSERT INTO settings (
         update_interval_hours = excluded.update_interval_hours,
         ad_display = excluded.ad_display,
         ad_columns = excluded.ad_columns,
-        scavio_api_key = excluded.scavio_api_key";
+        scavio_api_key = excluded.scavio_api_key,
+        postal_code = excluded.postal_code,
+        retailers = excluded.retailers";
 
 const WATCH_UPSERT: &str =
     "INSERT OR IGNORE INTO watches (id, name, kind, tokens, created_at) VALUES (?, ?, ?, ?, ?)";
@@ -119,6 +123,8 @@ fn settings_values(settings: &Settings) -> Vec<Value> {
         Value::Text(settings.ad_display.clone()),
         Value::Integer(settings.ad_columns as i64),
         Value::Text(settings.scavio_api_key.clone()),
+        Value::Text(settings.postal_code.clone()),
+        Value::Text(serde_json::to_string(&settings.retailers).unwrap_or_else(|_| "[]".into())),
     ]
 }
 
@@ -144,6 +150,8 @@ fn row_to_settings(row: &libsql::Row) -> Result<Settings, String> {
         ad_display: text(15)?,
         ad_columns: number(16)? as u32,
         scavio_api_key: text(17)?,
+        postal_code: text(18)?,
+        retailers: serde_json::from_str(&text(19)?).unwrap_or_default(),
     })
 }
 
@@ -261,6 +269,8 @@ impl DbHandle {
         let mut has_ad_display = false;
         let mut has_ad_columns = false;
         let mut has_scavio = false;
+        let mut has_postal = false;
+        let mut has_retailers = false;
         while let Some(row) = rows.next().await.map_err(|e| e.to_string())? {
             let column: String = row.get(1).map_err(|e| e.to_string())?;
             if column == "ad_display" {
@@ -269,6 +279,10 @@ impl DbHandle {
                 has_ad_columns = true;
             } else if column == "scavio_api_key" {
                 has_scavio = true;
+            } else if column == "postal_code" {
+                has_postal = true;
+            } else if column == "retailers" {
+                has_retailers = true;
             }
         }
         drop(rows);
@@ -291,6 +305,23 @@ impl DbHandle {
         if !has_scavio {
             conn.execute(
                 "ALTER TABLE settings ADD COLUMN scavio_api_key TEXT NOT NULL DEFAULT ''",
+                (),
+            )
+            .await
+            .map_err(|e| format!("Could not prepare the database: {e}"))?;
+        }
+        // Settings gained the other retailers after the first release.
+        if !has_postal {
+            conn.execute(
+                "ALTER TABLE settings ADD COLUMN postal_code TEXT NOT NULL DEFAULT ''",
+                (),
+            )
+            .await
+            .map_err(|e| format!("Could not prepare the database: {e}"))?;
+        }
+        if !has_retailers {
+            conn.execute(
+                "ALTER TABLE settings ADD COLUMN retailers TEXT NOT NULL DEFAULT '[]'",
                 (),
             )
             .await

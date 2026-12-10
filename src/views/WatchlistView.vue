@@ -24,6 +24,8 @@ const imageFailed = ref(new Set<string>());
 onMounted(loadHistory);
 watch(() => snapshot.value?.lastChecked, loadHistory);
 watch(() => snapshot.value?.settings.storeNumber, loadHistory);
+// A different set of retailers also means a different archive.
+watch(() => snapshot.value?.ads.length, loadHistory);
 
 async function submit() {
   const value = name.value.trim();

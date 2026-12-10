@@ -74,7 +74,12 @@ const matchTotal = computed(() => totalMatches(groups.value));
           v-if="group.items.length"
           class="grid grid-cols-1 gap-3 lg:grid-cols-2"
         >
-          <ItemCard v-for="item in group.items" :key="item.id" :item="item" />
+          <ItemCard
+            v-for="item in group.items"
+            :key="item.id"
+            :item="item"
+            show-retailer
+          />
         </div>
         <div v-else class="card muted px-4 py-3 text-xs">
           We'll alert you the next time “{{ group.watch.name }}” appears in the
