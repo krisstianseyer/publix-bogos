@@ -66,9 +66,9 @@ terms (five feed retailers, six keyword retailers at up to three calls each).
 Feed retailers are the cheap and predictable half; keyword retailers multiply
 by the number of watchlist terms they search.
 
-Background checks stay paced to Publix's ad week: the app only pulls
-automatically when Publix's week has ended or the saved offers have expired.
-A manual refresh always pulls everything.
+Background checks stay paced to Publix's ad week on desktop and Android: the app
+only pulls automatically when Publix's week has ended or the saved offers have
+expired. A manual refresh always pulls everything.
 
 ## Limits worth knowing
 

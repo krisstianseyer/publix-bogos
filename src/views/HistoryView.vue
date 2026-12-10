@@ -15,6 +15,8 @@ import type { ProductHistory } from "../types";
 
 const query = ref("");
 const currentOnly = ref(false);
+// null means every store; otherwise only that store's saved products show.
+const storeFilter = ref<string | null>(null);
 const failed = ref(new Set<string>());
 
 onMounted(loadHistory);
@@ -25,10 +27,21 @@ watch(() => snapshot.value?.ads.length, loadHistory);
 
 const products = computed(() => history.value ?? []);
 
+const stores = computed(() => {
+  const seen = new Set<string>();
+  for (const product of products.value) {
+    if (product.retailer) seen.add(product.retailer);
+  }
+  return [...seen];
+});
+
 const rows = computed(() => {
   const q = query.value.trim().toLowerCase();
   return products.value.filter((product) => {
     if (currentOnly.value && !product.inCurrent) return false;
+    if (storeFilter.value && product.retailer !== storeFilter.value) {
+      return false;
+    }
     if (!q) return true;
     return `${product.title} ${product.brand} ${product.department}`
       .toLowerCase()
@@ -144,6 +157,50 @@ async function runRefresh() {
         @click="currentOnly = !currentOnly"
       >
         This week only
+      </button>
+    </div>
+
+    <div
+      v-if="stores.length > 1"
+      class="mt-3 flex flex-wrap items-center gap-2"
+      role="group"
+      aria-label="Filter history by store"
+    >
+      <button
+        class="btn h-8 border px-3 text-xs"
+        :class="
+          storeFilter === null
+            ? 'border-transparent font-semibold'
+            : 'border-[var(--border)] muted'
+        "
+        :style="
+          storeFilter === null
+            ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+            : undefined
+        "
+        :aria-pressed="storeFilter === null"
+        @click="storeFilter = null"
+      >
+        All stores
+      </button>
+      <button
+        v-for="id in stores"
+        :key="id"
+        class="btn h-8 border px-3 text-xs"
+        :class="
+          storeFilter === id
+            ? 'border-transparent font-semibold'
+            : 'border-[var(--border)] muted'
+        "
+        :style="
+          storeFilter === id
+            ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
+            : undefined
+        "
+        :aria-pressed="storeFilter === id"
+        @click="storeFilter = id"
+      >
+        {{ retailerName(id) }}
       </button>
     </div>
 

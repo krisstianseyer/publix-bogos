@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import {
   BookmarkCheck,
   BookmarkPlus,
@@ -28,8 +28,12 @@ const matchesOnly = ref(false);
 const includeCoupons = ref(true);
 const imageFailed = ref(new Set<string>());
 const watchPending = ref<string | null>(null);
-// null means "All"; otherwise only that retailer's offers are shown.
-const retailerFilter = ref<string | null>(null);
+// null means "All stores"; otherwise only that retailer's offers are shown.
+// The tab is remembered so reopening the page lands where it was left.
+const TAB_KEY = "publix-ad-tab";
+const retailerFilter = ref<string | null>(
+  localStorage.getItem(TAB_KEY) || null,
+);
 
 const items = computed(() => snapshot.value?.items ?? []);
 const ads = computed(() => snapshot.value?.ads ?? []);
@@ -43,6 +47,46 @@ const retailerIds = computed(() => {
 });
 const bogoCount = computed(() => items.value.filter((item) => item.bogo).length);
 const display = computed(() => snapshot.value?.settings.adDisplay ?? "cards");
+const countsByRetailer = computed(() => {
+  const counts = new Map<string, number>();
+  for (const item of items.value) {
+    counts.set(item.retailer, (counts.get(item.retailer) ?? 0) + 1);
+  }
+  return counts;
+});
+// Every switched-on store gets a tab, plus any store that still has saved
+// offers so an archived ad stays reachable after its store is turned off.
+const tabs = computed(() => {
+  const ids = new Set(retailerIds.value);
+  for (const retailer of snapshot.value?.retailers ?? []) {
+    if (retailer.enabled) ids.add(retailer.id);
+  }
+  return [...ids].map((id) => ({
+    id,
+    name: retailerName(id),
+    count: countsByRetailer.value.get(id) ?? 0,
+  }));
+});
+watch(
+  tabs,
+  (list) => {
+    // Before the snapshot arrives the list is empty, which must not erase a
+    // remembered tab.
+    if (!list.length) return;
+    if (
+      retailerFilter.value &&
+      !list.some((tab) => tab.id === retailerFilter.value)
+    ) {
+      selectRetailer(null);
+    }
+  },
+  { immediate: true },
+);
+function selectRetailer(id: string | null) {
+  retailerFilter.value = id;
+  if (id) localStorage.setItem(TAB_KEY, id);
+  else localStorage.removeItem(TAB_KEY);
+}
 const columns = computed(() => snapshot.value?.settings.adColumns ?? 2);
 // Cards keep their width and pick up more columns as the window widens.
 const cardGridStyle = computed(() => ({
@@ -172,10 +216,11 @@ function openHistory(item: BogoItem) {
 
     <div
       v-if="snapshot?.error"
-      class="mt-4 rounded-xl border px-4 py-3 text-sm"
+      class="mt-4 rounded-xl border px-4 py-3"
       style="border-color: var(--border); background: var(--accent-soft)"
     >
-      {{ snapshot.error }}
+      <p class="text-sm font-medium">Some stores could not be checked</p>
+      <p class="muted mt-1 text-xs leading-relaxed">{{ snapshot.error }}</p>
     </div>
 
     <div
@@ -237,49 +282,49 @@ function openHistory(item: BogoItem) {
       </button>
     </div>
 
-    <!-- Retailer filter -->
+    <!-- Store tabs -->
     <div
-      v-if="retailerIds.length"
-      class="mt-3 flex flex-wrap items-center gap-2"
-      role="group"
-      aria-label="Filter deals by retailer"
+      v-if="tabs.length"
+      class="mt-3 overflow-x-auto"
+      role="tablist"
+      aria-label="Shop by store"
     >
-      <button
-        class="btn h-8 border px-3 text-xs"
-        :class="
-          retailerFilter === null
-            ? 'border-transparent font-semibold'
-            : 'border-[var(--border)] muted'
-        "
-        :style="
-          retailerFilter === null
-            ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
-            : undefined
-        "
-        :aria-pressed="retailerFilter === null"
-        @click="retailerFilter = null"
+      <div
+        class="inline-flex min-w-full gap-1 rounded-xl border border-[var(--border)] p-1"
       >
-        All
-      </button>
-      <button
-        v-for="id in retailerIds"
-        :key="id"
-        class="btn h-8 border px-3 text-xs"
-        :class="
-          retailerFilter === id
-            ? 'border-transparent font-semibold'
-            : 'border-[var(--border)] muted'
-        "
-        :style="
-          retailerFilter === id
-            ? { background: 'var(--accent-soft)', color: 'var(--accent)' }
-            : undefined
-        "
-        :aria-pressed="retailerFilter === id"
-        @click="retailerFilter = id"
-      >
-        {{ retailerName(id) }}
-      </button>
+        <button
+          role="tab"
+          :aria-selected="retailerFilter === null"
+          class="btn h-8 shrink-0 border-0 px-3 text-xs"
+          :class="retailerFilter === null ? 'font-semibold' : 'muted'"
+          :style="
+            retailerFilter === null
+              ? { background: 'var(--hover)', color: 'var(--text)' }
+              : undefined
+          "
+          @click="selectRetailer(null)"
+        >
+          All stores
+          <span class="muted ml-1.5 text-[10px]">{{ items.length }}</span>
+        </button>
+        <button
+          v-for="tab in tabs"
+          :key="tab.id"
+          role="tab"
+          :aria-selected="retailerFilter === tab.id"
+          class="btn h-8 shrink-0 border-0 px-3 text-xs"
+          :class="retailerFilter === tab.id ? 'font-semibold' : 'muted'"
+          :style="
+            retailerFilter === tab.id
+              ? { background: 'var(--hover)', color: 'var(--text)' }
+              : undefined
+          "
+          @click="selectRetailer(tab.id)"
+        >
+          {{ tab.name }}
+          <span class="muted ml-1.5 text-[10px]">{{ tab.count }}</span>
+        </button>
+      </div>
     </div>
 
     <!-- Cards -->
@@ -501,8 +546,10 @@ function openHistory(item: BogoItem) {
       <p class="muted text-sm">
         {{
           items.length
-            ? "No ad products match your filters."
-            : "No ad data yet. Refresh to pull this week's Publix ad."
+            ? retailerFilter
+              ? `No offers from ${retailerName(retailerFilter)} yet. Refresh, or turn the store on in Settings.`
+              : "No ad products match your filters."
+            : "No ad data yet. Refresh to pull the stores' ads."
         }}
       </p>
       <button

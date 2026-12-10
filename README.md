@@ -98,8 +98,11 @@ Release signing reads `src-tauri/gen/android/keystore.properties` (kept out of
 version control). Without it the release build is signed with the debug key.
 
 Background checks are scheduled the first time the app runs and rescheduled on
-every launch, so a changed interval applies after the next launch. Android may
-delay them while the phone is in Doze mode.
+every launch, so a changed interval applies after the next launch. On both
+desktop and Android a scheduled check only fetches once the saved Publix ad week
+has ended, so the interval paces the retries on the day the new ad is due rather
+than pulling four times a day. Android may delay checks while the phone is in
+Doze mode.
 
 ## How matching works
 

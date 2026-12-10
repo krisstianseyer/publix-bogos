@@ -51,6 +51,9 @@ class BackgroundCheckWorker(
     val prefs = BackgroundChecks.prefs(context)
     val interval = settings.optInt("checkIntervalHours", 6).coerceIn(1, 24) * 3_600_000L
     val now = System.currentTimeMillis()
+    // A new ad only appears once the saved Publix week has ended. Until then the
+    // interval gate only paces retries, exactly like the desktop scheduler.
+    if (prefs.getLong("weekEnd", 0L) > now) return
     val last = prefs.getLong("lastCheck", 0L)
     if (last > 0 && now - last < interval) return
 
@@ -64,6 +67,7 @@ class BackgroundCheckWorker(
     // Only the Publix week anchors that: the search-driven shops carry rolling
     // windows, which would clear the set every day and re-announce everything.
     val week = publixWeek(items)
+    if (week.isNotEmpty()) prefs.edit().putLong("weekEnd", stamp(week)).apply()
     val notified = prefs.getStringSet("notified", emptySet())!!.toMutableSet()
     if (week.isNotEmpty() && prefs.getString("weekKey", "") != week) {
       notified.clear()
@@ -124,7 +128,27 @@ class BackgroundCheckWorker(
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
       )
     val manager = NotificationManagerCompat.from(context)
-    notes.take(3).forEachIndexed { index, (title, body) ->
+    // Three or more matches arrive as one summary; one or two still name their
+    // product, so a small week stays as readable as it was.
+    if (notes.size >= 3) {
+      val head = notes.take(3).joinToString(" · ") { it.first }
+      val summary =
+        NotificationCompat.Builder(context, BackgroundChecks.CHANNEL_ID)
+          .setSmallIcon(R.drawable.ic_stat_bogo)
+          .setContentTitle("${notes.size} watched products are on sale")
+          .setContentText(head)
+          .setStyle(NotificationCompat.BigTextStyle().bigText(head))
+          .setAutoCancel(true)
+          .setContentIntent(open)
+          .build()
+      try {
+        manager.notify(1000, summary)
+      } catch (_: SecurityException) {
+        return
+      }
+      return
+    }
+    notes.forEachIndexed { index, (title, body) ->
       val notification =
         NotificationCompat.Builder(context, BackgroundChecks.CHANNEL_ID)
           .setSmallIcon(R.drawable.ic_stat_bogo)
@@ -136,22 +160,6 @@ class BackgroundCheckWorker(
           .build()
       try {
         manager.notify(1000 + index, notification)
-      } catch (_: SecurityException) {
-        return
-      }
-    }
-    if (notes.size > 3) {
-      val extra = notes.size - 3
-      val notification =
-        NotificationCompat.Builder(context, BackgroundChecks.CHANNEL_ID)
-          .setSmallIcon(R.drawable.ic_stat_bogo)
-          .setContentTitle("More BOGOs found")
-          .setContentText("$extra more watched products are on sale.")
-          .setAutoCancel(true)
-          .setContentIntent(open)
-          .build()
-      try {
-        manager.notify(1003, notification)
       } catch (_: SecurityException) {
         return
       }
@@ -257,6 +265,17 @@ class BackgroundCheckWorker(
       items.filter { it.retailer == "publix" }.groupingBy { it.endDate }.eachCount()
     return counts.maxByOrNull { it.value }?.key ?: ""
   }
+
+  /** An ad end date as epoch millis, or 0 when it does not parse. */
+  private fun stamp(value: String): Long =
+    try {
+      java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'", java.util.Locale.US)
+        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
+        .parse(value)
+        ?.time ?: 0L
+    } catch (_: Exception) {
+      0L
+    }
 
   private fun clean(value: String): String =
     android.text.Html.fromHtml(value, android.text.Html.FROM_HTML_MODE_LEGACY)

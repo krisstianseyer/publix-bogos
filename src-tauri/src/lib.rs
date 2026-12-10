@@ -440,20 +440,25 @@ fn send_notifications(app: &AppHandle, settings: &Settings, notes: Vec<(String, 
     if !app.state::<AccountHandle>().is_pro() {
         return;
     }
-    let total = notes.len();
-    for (title, body) in notes.into_iter().take(3) {
-        let _ = app.notification().builder().title(title).body(body).show();
-    }
-    if total > 3 {
+    // A big week would fire a dozen toasts, so three or more matches arrive as
+    // one summary; one or two still name their product.
+    if notes.len() >= 3 {
+        let head = notes
+            .iter()
+            .take(3)
+            .map(|(title, _)| title.clone())
+            .collect::<Vec<_>>()
+            .join(" · ");
         let _ = app
             .notification()
             .builder()
-            .title("More Publix BOGOs found")
-            .body(format!(
-                "{} more watched products are on BOGO this week.",
-                total - 3
-            ))
+            .title(format!("{} watched products are on sale", notes.len()))
+            .body(head)
             .show();
+        return;
+    }
+    for (title, body) in notes {
+        let _ = app.notification().builder().title(title).body(body).show();
     }
 }
 
@@ -508,7 +513,16 @@ async fn perform_refresh(
                     None => errors.push(format!("{}: no dated offers came back.", spec.name)),
                 }
             }
-            Err(message) => errors.push(message),
+            Err(message) => {
+                // The banner names the store before the reason, unless the
+                // adapter already opened with it.
+                let entry = if message.starts_with(spec.name) {
+                    message
+                } else {
+                    format!("{}: {}", spec.name, message)
+                };
+                errors.push(entry);
+            }
         }
     }
     store.end_refresh();
